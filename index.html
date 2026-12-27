@@ -124,6 +124,8 @@ main{max-width:none}
 #copPanel{border-bottom:1px solid #cbdad7;margin-bottom:12px;padding:12px 0 20px}#copTag{font:650 104px/1 'Avenir Next','Helvetica Neue',Arial,sans-serif;letter-spacing:-.05em;color:var(--heat);margin:10px 0 6px}#copTag span{font-size:.55em;font-weight:500;margin-right:.12em;vertical-align:.18em;color:var(--dim)}
 @media(min-width:851px) and (max-width:1300px){#selection{min-height:70px}}
 @media(max-width:1130px){#snapshot .weather .chart,#snapshot .chart{margin-top:62px}#totals{height:42px}#totals b{writing-mode:vertical-rl;transform:translateX(-50%) rotate(180deg);font-size:9.5px;line-height:10px;letter-spacing:0}#totals span:nth-of-type(even) b{bottom:22px}#copTag{font-size:88px}}
+#soc g,#layers button,.degree{transition:opacity .12s}#soc g.dim{opacity:.13}#layers button.dim{opacity:.3!important}.degree.dim{opacity:.16}
+#lineName{position:absolute;left:5px;top:4px;padding:2px 7px;border-radius:4px;background:#fcfdfbe8;font:650 13px/18px system-ui;pointer-events:none;white-space:nowrap}#lineName[hidden]{display:none}
 .degree.defrost{top:1px;transform:translateX(1px) rotate(180deg);writing-mode:vertical-rl;font:600 9px/10px system-ui;letter-spacing:.02em;color:#21374d;pointer-events:none;text-shadow:0 0 2px white,0 0 2px white,0 0 3px white}
 @media(min-width:431px) and (max-width:850px){#selection{min-height:88px}}
 @media(max-width:360px){#totals b{font-size:8.5px;line-height:9px}}</style></head><body>
@@ -139,7 +141,7 @@ const f=(x,n=2)=>Number.isFinite(x)?Number(x).toFixed(n):'—',gb=x=>'£'+f(x),p
 const C={night:'#357ec4',peak:'#e36138',bonus:'#9151ba',solar:'#e7a81c',bat:'#149772',home:'#1f434c',heat:'#198590',water:'#36a3ad',circ:'#25747c',ev:'#465994',other:'#819299',zero:'#b2bab6'};
 const N=D.night,B=D.bonus,P=D.peak, S=D.slots, bonus=S.filter(r=>r.band==='bonus'),labels={night:'Off-peak',bonus:'Bonus',peak:'Peak',zero:'No import'};
 const bandLabel=(t)=>`${gb(t.cost)}  ·  ${t.rate?f(t.rate*100)+'p':'—'}/kWh`;
-document.title=`Electricity flow · ${D.dateLabel}`;put('date',D.dateLabel+' · '+D.zone+' · v1.4');put('bill',`<b>${gb(D.total)}</b><p>${gb(D.energy)} energy + ${gb(D.standing)} standing<span class="charge"> charge</span></p>`);
+document.title=`Electricity flow · ${D.dateLabel}`;put('date',D.dateLabel+' · '+D.zone+' · v1.5');put('bill',`<b>${gb(D.total)}</b><p>${gb(D.energy)} energy + ${gb(D.standing)} standing<span class="charge"> charge</span></p>`);
 put('strap',`<p><strong class="peak">Peak</strong> accounted for <b>${pct(P.kwh/D.grid)}</b> of grid imports and <b>${pct(P.cost/D.energy)}</b> of energy cost.</p><p class="unit">Grid ${f(D.grid,3)} kWh &nbsp; · &nbsp; Home ${D.partial?"≈ ":""}${f(D.home)} kWh &nbsp; · &nbsp; Export ${f(D.export,1)} kWh</p>`);
 function svg(w,h,title,content){return `<svg role="img" aria-label="${title}" viewBox="0 0 ${w} ${h}"><title>${title}</title>${content}</svg>`}
 function text(x,y,s,size=16,weight=400,col='#16353c',anchor='start'){return `<text x="${x}" y="${y}" style="fill:${col};font-size:${size}px;font-weight:${weight}" text-anchor="${anchor}">${s}</text>`}
@@ -218,11 +220,13 @@ const hasFlow=S.every(r=>Number.isFinite(r.flow)),events=D.defrost||[],plot=$('s
 const clock=t=>String(Math.floor(t/3600)).padStart(2,'0')+':'+String(Math.floor(t/60)%60).padStart(2,'0');
 const battery=document.createElementNS(plot.namespaceURI,'g');battery.id='battery';battery.append(...Array.from(plot.children).slice(1));plot.append(battery);
 function layer(id,label,color){const b=document.createElement('button');b.textContent=label;b.style.setProperty('--sw',color);b.setAttribute('aria-pressed','true');b.setAttribute('aria-controls',id);b.onclick=()=>{const hide=b.getAttribute('aria-pressed')==='true';b.setAttribute('aria-pressed',String(!hide));$(id).style.display=hide?'none':'';document.querySelectorAll('.degree.'+id).forEach(el=>el.hidden=hide);const off=x=>!$(x)||$(x).style.display==='none';document.querySelectorAll('.degree.water').forEach(el=>el.hidden=off('supply')&&off('dhw'))};$('layers').append(b)}
+const LINES={battery:{paths:[D.socPoints.map(([t,x])=>[t,102-x])],name:'House battery charge',color:'#087357'}};
 layer('battery','Battery %','#087357');
 function curve(id,values,step,color,pts,span,axis){
  chart.parentElement.classList.add('weather');const all=span||values,lo=Math.floor(Math.min(...all)/step)*step,hi=Math.max(lo+step,Math.ceil(Math.max(...all)/step)*step),y=v=>96-88*(v-lo)/(hi-lo);
  if(axis!==false)for(const v of [lo,(lo+hi)/2,hi])chart.insertAdjacentHTML('beforeend',`<span class="degree ${axis||id}" style="top:${100*y(v)/104}%">${v}°C</span>`);
  const line=(pts||values.map((v,i)=>[1800*i+900,v])).map(([t,v],i)=>`${i?'L':'M'}${t} ${y(v)}`).join(' ');
+ LINES[id]={paths:[(pts||values.map((v,i)=>[1800*i+900,v])).map(([t,v])=>[t,y(v)])],color,axis:id==='outdoor'?'outdoor':'water',name:{outdoor:'Outside temperature',dhw:'Hot water temperature',supply:D.partial?'Heating circuit temperature (Loop 1)':'Heat pump flow temperature'}[id]};
  const pen=(c,w)=>`<path d="${line}" stroke="${c}" stroke-width="${w}" vector-effect="non-scaling-stroke"/>`;
  const frost=id==='outdoor';
  plot.insertAdjacentHTML('beforeend',`<g id="${id}" fill="none" stroke-linejoin="round" stroke-linecap="round">${pen('white',5)}${pen(color,2.6)}${frost?`<clipPath id="cold"><rect x="0" width="${secs}" y="${y(4)}" height="${y(-2)-y(4)}"/></clipPath><g clip-path="url(#cold)">${pen('#20739a',3.8)}${pen('#8bdcff',2.7)}</g>`:''}</g>`);
@@ -232,7 +236,28 @@ if(weather){curve('outdoor',S.map(r=>r.outside),1,'#c13b31');layer('outdoor','Ou
 const hasDhw=Array.isArray(D.dhw),water=[...(hasFlow?S.map(r=>r.flow):[]),...(hasDhw?D.dhw.map(p=>p[1]):[])];
 if(hasDhw){curve('dhw',S.map(r=>r.dhw),10,'#b07a00',D.dhw,water,'water');layer('dhw','Hot water °C','#b07a00')}
 if(hasFlow){curve('supply',S.map(r=>r.flow),10,'#8139ac',null,water,hasDhw?false:'water');layer('supply',D.partial?'Loop 1 °C':'Flow °C','#8139ac')}
-if(events.length){plot.insertAdjacentHTML('beforeend',`<g id="defrost">${events.map(t=>`<path d="M${t} 1v101" stroke="#21374d" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`).join('')}</g>`);events.forEach(t=>chart.insertAdjacentHTML('beforeend',`<span class="degree defrost" aria-hidden="true" style="left:${100*t/secs}%">defrost</span>`));layer('defrost','Defrost','#21374d')}
+if(events.length){plot.insertAdjacentHTML('beforeend',`<g id="defrost">${events.map(t=>`<path d="M${t} 1v101" stroke="#21374d" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`).join('')}</g>`);events.forEach(t=>chart.insertAdjacentHTML('beforeend',`<span class="degree defrost" aria-hidden="true" style="left:${100*t/secs}%">defrost</span>`));layer('defrost','Defrost','#21374d');LINES.defrost={paths:events.map(t=>[[t,1],[t,102]]),name:'Defrost starts',color:'#21374d'}}
+// Highlight a line only when the pointer is close to it and clearly nearer to it than to any other.
+const REACH=7,CLEAR=5;let focused=null;
+chart.insertAdjacentHTML('beforeend','<span id="lineName" aria-hidden="true" hidden></span>');
+function highlight(id){
+ if(id===focused)return;focused=id;const on=LINES[id],tag=$('lineName');
+ for(const k in LINES){$(k).classList.toggle('dim',!!on&&k!==id);document.querySelector(`#layers [aria-controls=${k}]`).classList.toggle('dim',!!on&&k!==id)}
+ chart.querySelectorAll('.degree').forEach(e=>e.classList.toggle('dim',!!on&&!e.classList.contains(id)&&!(on.axis&&e.classList.contains(on.axis))));
+ tag.hidden=!on;if(on){tag.textContent=on.name;tag.style.color=on.color}
+}
+function nearest(e){
+ const r=plot.getBoundingClientRect(),X=e.clientX-r.left,Y=e.clientY-r.top;
+ if(X<0||Y<0||X>r.width||Y>r.height)return null;
+ const near=Object.keys(LINES).filter(k=>$(k).style.display!=='none').map(k=>{let best=Infinity;
+  for(const p of LINES[k].paths)for(let i=1;i<p.length;i++){
+   const ax=p[i-1][0]/secs*r.width,ay=p[i-1][1]/104*r.height,dx=p[i][0]/secs*r.width-ax,dy=p[i][1]/104*r.height-ay,n=dx*dx+dy*dy;
+   const u=n?Math.max(0,Math.min(1,((X-ax)*dx+(Y-ay)*dy)/n)):0;best=Math.min(best,Math.hypot(X-ax-u*dx,Y-ay-u*dy))}
+  return [best,k]}).sort((a,b)=>a[0]-b[0]);
+ return near.length&&near[0][0]<=REACH&&(near.length<2||near[1][0]-near[0][0]>=CLEAR)?near[0][1]:null;
+}
+chart.addEventListener('pointermove',e=>highlight(e.pointerType==='touch'?null:nearest(e)));
+chart.addEventListener('pointerleave',()=>highlight(null));
 if(weather)put('ambient',`<span id="tempRead">Outside ${range('outside')} °C${hasFlow?(D.partial?' · Loop 1 ':' · Flow ')+range('flow')+' °C':''}${hasDhw?' · Hot water '+f(Math.min(...D.dhw.map(p=>p[1])),1)+'–'+f(Math.max(...D.dhw.map(p=>p[1])),1)+' °C':''}</span><div class="frostNote">${D.partial?'MET Norway outside · Kronoterm Loop 1 on left.':'Kronoterm · Half-hour means.'} ${hasFlow&&!D.partial?'Flow (outlet) on left, outside on right. ':''}${hasDhw?'Hot water is the DHW thermostat reading, on the left scale.'+(D.dhwRuns.length?' Runs: '+D.dhwRuns.map(([a,b])=>clock(a)+'–'+clock(b)).join(', ')+'. ':' '):''}Light blue: −2 to +4 °C, higher frost risk in damp air. Red: outside this range.${events.length?'<br>Dashed lines · Recorded defrost starts: '+events.map(clock).join(', '):''}</div>`);
 [...$('hours').children].forEach((e,i)=>e.setAttribute('aria-label',e.getAttribute('aria-label')+(weather?`, outside ${f(S[i].outside,1)} °C`:'')+(hasFlow?`, ${D.partial?"loop 1":"flow"} ${f(S[i].flow,1)} °C`:'')));
 if(D.cop){const est=D.cop.kind==='estimated';$('copPanel').hidden=false;put('copTag',`${est?'<span>≈</span>':''}${f(D.cop.cop,1)}`);put('copNote',est?'Estimated from how much heat the house needed.':'As reported by the heat pump.')}
