@@ -32,7 +32,7 @@ svg .solid{font-weight:650}
 #map{margin:9px 0 2px}
 #map .flow:hover{fill-opacity:.8}
 #wide{overflow-x:auto;overscroll-behavior-x:contain}#wide svg{min-width:840px}
-#wide.with-heat svg{min-width:1016px}
+#wide.with-heat svg{min-width:1240px}
 #wide .sink-labels text{paint-order:stroke;stroke:var(--paper);stroke-width:3px;stroke-linejoin:round}
 .map-tools{display:flex;justify-content:flex-end;padding:0 var(--r,0px) 4px var(--l,0px)}
 .map-tools[hidden]{display:none}
@@ -65,7 +65,8 @@ svg .solid{font-weight:650}
 #hours button.bonus{background:#eadaff99;box-shadow:0 -3px #8245b7}
 #hours button.bonus:hover,#hours button.bonus[aria-pressed=true]{background:#d0afe9aa}
 button:focus-visible,summary:focus-visible{outline:2px solid #0c3b4a;outline-offset:1px}
-#soc{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#soc,#pvShade{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#pvShade .dim{opacity:.13}
 .axis{position:relative;height:24px;font-size:12px;color:var(--dim)}
 .axis span{position:absolute;transform:translateX(-50%);top:4px}
 .axis span:first-child{transform:none}
@@ -143,6 +144,9 @@ main{max-width:none}
 @media(max-width:1130px){#snapshot .weather .chart,#snapshot .chart{margin-top:62px}#totals{height:42px}#totals b{writing-mode:vertical-rl;transform:translateX(-50%) rotate(180deg);font-size:9.5px;line-height:10px;letter-spacing:0}#totals span:nth-of-type(even) b{bottom:22px}#copTag{font-size:88px}}
 #layers button,.degree{transition:opacity .12s}#soc g.dim{opacity:.13}#layers button.dim{opacity:.3!important}.degree.dim{opacity:.16}
 .degree.charge{left:auto;right:calc(100% + 4px);color:#087357;display:none}.showCharge .degree.charge{display:block}.showCharge .degree.water{display:none}
+.degree.pv-axis{left:auto;right:calc(100% + 4px);color:#846003;display:none}.showSolar .degree.pv-axis{display:block}.showSolar .degree.water{display:none}
+.solar-chart .chart,.solar-chart .axis{margin-left:40px}
+#solarNote:empty{display:none}
 #lineName{position:absolute;left:5px;top:4px;padding:2px 7px;border-radius:4px;background:#fcfdfbe8;font:650 13px/18px system-ui;pointer-events:none;white-space:nowrap}#lineName[hidden]{display:none}
 .degree.defrost{top:1px;transform:translateX(1px) rotate(180deg);writing-mode:vertical-rl;font:600 9px/10px system-ui;letter-spacing:.02em;color:#21374d;pointer-events:none;text-shadow:0 0 2px white,0 0 2px white,0 0 3px white}
 @media(max-width:960px){:root{--l:max(8px,env(safe-area-inset-left));--r:max(8px,env(safe-area-inset-right))}body{background:var(--paper)}main{max-width:none}
@@ -159,7 +163,7 @@ main{max-width:none}
 <p>The energy flows are easier to read in landscape.</p>
 <button type="button" id="portraitSankey" aria-controls="wide">View in portrait anyway</button>
 </div><div class="map-tools" id="heatTools" hidden><button type="button" id="showHeat" aria-pressed="false" aria-controls="wide">Show Heat</button></div><div id="wide" tabindex="0" aria-label="Energy Sankey, scrolls sideways on small screens"></div></section><div id="recon"></div>
-<div class="lower"><section><div class="sectionTitle"><h2 id="barTitle"></h2><div id="unit" role="group" aria-label="Show bars as"><button data-unit="kwh">kWh</button><button data-unit="cost">£</button></div></div><div id="layers"></div><div class="chart"><div id="totals" aria-hidden="true"></div><div id="hours" aria-label="Inspect a half-hour"></div><svg id="soc" preserveAspectRatio="none" aria-hidden="true"></svg></div><div class="axis" id="ticks"></div><div id="selection" aria-live="polite">Select a bar or a bonus slot to inspect that half-hour.</div><div class="subline" id="socNote"></div><div id="ambient" class="subline"></div><p class="subline" id="barsNote"></p></section>
+<div class="lower"><section><div class="sectionTitle"><h2 id="barTitle"></h2><div id="unit" role="group" aria-label="Show bars as"><button data-unit="kwh">kWh</button><button data-unit="cost">£</button></div></div><div id="layers"></div><div class="chart"><div id="totals" aria-hidden="true"></div><svg id="pvShade" preserveAspectRatio="none" aria-hidden="true"></svg><div id="hours" aria-label="Inspect a half-hour"></div><svg id="soc" preserveAspectRatio="none" aria-hidden="true"></svg></div><div class="axis" id="ticks"></div><div id="selection" aria-live="polite">Select a bar or a bonus slot to inspect that half-hour.</div><div class="subline" id="socNote"></div><div id="ambient" class="subline"></div><p class="subline" id="solarNote"></p><p class="subline" id="barsNote"></p></section>
 <section id="bonusPanel"><div class="sectionTitle"><h2>Octopus bonus slots</h2><span class="tag" id="saved"></span></div><p class="subline" id="boNote"></p><div class="rows" id="rows"></div><p class="subline" id="boTotal"></p></section></div><p id="keynote"></p></article>
 <section id="extra"><section id="copPanel" hidden><h2>Heat pump COP - who cares?</h2><div id="copTag"></div><p class="subline" id="copNote"></p></section><details><summary>How the figures reconcile</summary><div id="audit"></div></details><details><summary>Energy and cost by half-hour</summary><div id="access"></div></details></section></main>
 <script>
@@ -171,18 +175,21 @@ const N=D.night,B=D.bonus,P=D.peak, S=D.slots, bonus=S.filter(r=>r.band==='bonus
 const bandLabel=(t)=>`${gb(t.cost)}  ·  ${t.rate?f(t.rate*100)+'p':'—'}/kWh`;
 const q=(v,suffix=' kWh')=>Number.isFinite(v)&&Math.abs(v)>=1?f(v,1)+suffix:'';
 const join=(...parts)=>parts.filter(Boolean).join(' · ');
+const known=D.sankeyKnown!==false,legacyPartial=D.partial&&D.sankeyKnown===undefined;
+const loop=legacyPartial||D.flowSource==='Heating circuit (Loop 1)',flowName=loop?'Loop 1':'Flow';
 const heat=D.cop&&Number.isFinite(D.cop.heat)&&D.cop.heat>=D.pump&&Math.abs(D.cop.electric-D.pump)<.001?D.cop:null;
-document.title=`Electricity flow · ${D.dateLabel}`;put('date',D.dateLabel+' · '+D.zone+' · v2.1');put('bill',`<b>${gb(D.total)}</b><p>${gb(D.energy)} energy + ${gb(D.standing)} standing<span class="charge"> charge</span></p>`);
-put('strap',`<p><strong class="peak">Peak</strong> accounted for <b>${pct(P.kwh/D.grid)}</b> of grid imports and <b>${pct(P.cost/D.energy)}</b> of energy cost.</p><p class="unit">${join(q(D.grid)&&`Grid ${q(D.grid)}`,q(D.home)&&`Home ${D.partial?'≈ ':''}${q(D.home)}`,q(D.export)&&`Export ${q(D.export)}`)}</p>`);
+document.title=`Electricity flow · ${D.dateLabel}`;put('date',D.dateLabel+' · '+D.zone+' · v2.3');put('bill',`<b>${gb(D.total)}</b><p>${gb(D.energy)} energy + ${gb(D.standing)} standing<span class="charge"> charge</span></p>`);
+put('strap',`<p>${D.grid&&D.energy?`<strong class="peak">Peak</strong> accounted for <b>${pct(P.kwh/D.grid)}</b> of grid imports and <b>${pct(P.cost/D.energy)}</b> of energy cost.`:'No grid imports billed.'}</p><p class="unit">${join(q(D.grid)&&`Grid ${q(D.grid)}`,q(D.home)&&`Home ${D.partial?'≈ ':''}${q(D.home)}`,q(D.export)&&`Export ${q(D.export)}`)}</p>`);
 function svg(w,h,title,content){return `<svg role="img" aria-label="${title}" viewBox="0 0 ${w} ${h}"><title>${title}</title>${content}</svg>`}
 function text(x,y,s,size=16,weight=400,col='#16353c',anchor='start'){return `<text x="${x}" y="${y}" style="fill:${col};font-size:${size}px;font-weight:${weight}" text-anchor="${anchor}">${s}</text>`}
 function rect(x,y,w,h,c){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(1.6,h/2)}" fill="${c}"/>`}
 function ribbon(x,y,x2,y2,v,col,title,scale,via=null){if(v<=0)return '';const h=v*scale;let a=via?[[x,y],...via,[x2,y2]]:[[x,y],[x2,y2]];function curve(a,dy){return a.slice(1).map(([x,y],i)=>{let [u,z]=a[i],m=(u+x)/2;return `C${m} ${z+dy} ${m} ${y+dy} ${x} ${y+dy}`}).join(' ')}const d=`M${x} ${y} ${curve(a,0)} L${x2} ${y2+h} ${curve(a.reverse(),h)}Z`;return `<path class="flow" d="${d}" fill="${col}" fill-opacity=".39"><title>${join(title,q(v))}</title></path>`}
 const dim='#49626a',ink='#15353d',nc='#1c5c98',pc='#b43e1c',bc='#7432a2',gc='#076649',hc='#0d6878';
-const sankeyScale=2.4;
-function supply(){
- const k=sankeyScale,w=10,L=180,A=462,H=786;
- const sy=52,ny=105,by=281,py=332,ay=101,hy=90;
+const sankeyScale=Math.min(2.4,285/Math.max(1,D.home||0),110/Math.max(1,P.kwh,D.other||0));
+const solarX=180,sy=52,nodeWidth=10;
+function supply(showHeat){
+ const k=sankeyScale,w=nodeWidth,L=solarX,A=462,H=786;
+ const ny=105,by=281,py=332,ay=101,hy=90;
  const out=hy+D.solarDirect*k,nd=out+D.discharge*k,bd=nd+N.direct*k,pd=bd+B.direct*k+28;
  const flow=(x,y,x2,y2,q,c,label,via)=>ribbon(x,y,x2,y2,q,c,label,k,via);
  let s=flow(L+w,sy,H,hy,D.solarDirect,C.solar,'Solar directly to home',[[A,sy]])+flow(L+w,sy+D.solarDirect*k,A,ay,D.solarBatt,C.solar,'Solar to battery')+
@@ -194,7 +201,8 @@ function supply(){
  for(const [y,v,c] of [[sy,D.solar,C.solar],[ny,N.kwh,C.night],[by,B.kwh,C.bonus],[py,P.kwh,C.peak]])s+=rect(L,y,w,k*v,c);
  s+=rect(A,ay,w,Math.max(D.charge,D.discharge)*k,C.bat)+rect(H,hy,w,bd+B.direct*k-hy,C.night)+rect(H,pd,w,P.direct*k,C.peak);
  const left=(y,t,band,c)=>text(2,y,t,18,650,c)+(q(band.kwh)?text(2,y+24,q(band.kwh),18,550):'')+text(2,y+(q(band.kwh)?45:24),bandLabel(band),14,450,dim);
- s+=text(2,41,'Solar',18,650,'#946007')+text(2,65,q(D.solar),18,550)+text(205,40,join(q(D.solarDirect,' direct'),q(D.solarBatt,' to battery')),15,550,'#8a5b0c');
+ s+=(showHeat?text(solarX,33,join('Solar PV',q(D.solar)),18,650,'#946007','end'):
+  text(2,41,'Solar',18,650,'#946007')+text(2,65,q(D.solar),18,550))+text(205,40,join(q(D.solarDirect,' direct'),q(D.solarBatt,' to battery')),15,550,'#8a5b0c');
  s+=left(146,'Off-peak',N,nc)+(B.kwh?left(258,'Bonus slots',B,bc):'')+left(371,'Peak',P,pc);
  s+=text(227,154,q(N.batt,' to battery'),17,550,ink)+text(228,219,q(N.direct,' direct'),16,550,ink);
  s+=text(490,128,'House battery',19,650,gc)+text(490,153,join(q(D.charge,' in'),q(D.discharge,' out')),17,550);
@@ -203,12 +211,14 @@ function supply(){
  s+=text(796,pd+P.direct*k+34,'Home peak',18,650,pc,'end')+text(796,pd+P.direct*k+57,q(P.direct),18,550,ink,'end');
  return s;
 }
-const heatX=1252,heatY=47;
+const heatX=1454,heatY=47,airY=474,airX=462,sunX=-210,sunGutter=230;
+const heatElectric=D.heating+D.water;
+const airHeat=heat?heat.heat-heatElectric:0;
 function uses(showHeat){
  const x=796,y=90,right=1001,k=sankeyScale,w=10;
  const U=D.peakUse,cheap=D.home-P.direct,py=y+(cheap+Math.max(0,D.gap||0))*k+28;
  let pos=y,pos2=py,s='',labels='',heatPos=heatY;
- const info=[['Space heating',D.heating,C.heat,47],['Hot water',D.water,C.water,192],['Circulation',D.circ,C.circ,249],['Ioniq 5 · Zappi',D.ev,C.ev,300],['Other household',D.other,C.other,334]].map((r,i)=>[...r,U[['heating','water','circ','ev','other'][i]],i<3]);
+ const info=[['Space heating',D.heating,C.heat,47],['Hot water',D.water,C.water,192],['Circulation',D.circ,C.circ,249],['Ioniq 5 · Zappi',D.ev,C.ev,300],['Other household',D.other,C.other,334]].map((r,i)=>[...r,U[['heating','water','circ','ev','other'][i]],i<2]);
  for(const [title,val,col,dest,pk,pumpUse] of info){
    const mid=dest+val*k/2,tx=right+w+16;const lo=val-pk;s+=ribbon(x,pos,right,dest,lo,C.night,title+' from off-peak',k)+ribbon(x,pos2,right,dest+lo*k,pk,C.peak,title+' from peak',k)+rect(right,dest,w,val*k,col);pos+=lo*k;pos2+=pk*k;
    if(showHeat&&pumpUse){s+=ribbon(right+w,dest,heatX,heatPos,val,col,title+' electricity into heat output',k);heatPos+=val*k;}
@@ -220,26 +230,62 @@ function uses(showHeat){
 }
 function heatOutput(){
  if(!heat)return '';
- const k=sankeyScale,tx=heatX+26,est=heat.kind==='estimated',gain=heat.heat-D.pump,split=heatY+D.pump*k;
- return `<g id="heat-output" aria-label="Heat pump output">${rect(heatX,heatY,12,D.pump*k,C.heat)}${rect(heatX,split,12,gain*k,'#9bc9c4')}
+ const k=sankeyScale,tx=heatX+26,est=heat.kind==='estimated',split=heatY+heatElectric*k;
+ return `<g id="heat-output" aria-label="Heat pump output">${rect(heatX,heatY,12,heatElectric*k,C.heat)}${rect(heatX,split,12,airHeat*k,'#9bc9c4')}
  ${text(tx,55,'Heat delivered',19,650,hc)}${text(tx,86,(est?'≈ ':'')+q(heat.heat),25,650,ink)}
  ${text(tx,111,`${est?'Estimated':'Heat pump reading'} · COP ${f(heat.cop,1)}`,14,500,dim)}
- ${text(tx,153,`${q(D.pump)} electricity`,15,550,hc)}${text(tx,split+31,`${q(gain)} net heat gained`,15,550,hc)}
- ${text(tx,split+52,'Output minus electricity',14,450,dim)}</g>`;
+ ${text(tx,143,q(heatElectric)&&`${q(heatElectric)} electrical input`,15,550,hc)}
+ ${text(tx,Math.max(172,split+31),q(airHeat)&&`≈ ${q(airHeat)} from air`,15,550,hc)}
+ ${text(tx,Math.max(193,split+52),'Inferred; not separately metered',13,450,dim)}</g>`;
 }
-if(D.partial){
+function sunSource(){
+ const k=sankeyScale,w=nodeWidth;
+ return `<g id="sun-source" aria-label="Sun: shared source of rooftop solar and ambient warmth">
+ ${ribbon(sunX+w,sy,solarX,sy,D.solar,C.solar,'Sun → solar PV (recorded electricity, not incident sunlight)',k)}
+ ${rect(sunX,sy,w,(D.solar+airHeat)*k,C.solar)}
+ ${text(sunX,35,'Sun',18,650,'#8a5b0c')}
+ </g>`;
+}
+function atmosphere(){
+ const k=sankeyScale,w=nodeWidth,h=airHeat*k,air='#77aaa3',sun='#ddb861';
+ if(!h)return '';
+ return `<g id="atmosphere-flow" aria-label="Sun to atmosphere to evaporator; inferred heat contribution">
+ ${ribbon(sunX+w,sy+D.solar*k,airX,airY,airHeat,sun,'Sun → atmosphere (illustrative, not measured solar radiation)',k,[[-20,airY]])}
+ ${ribbon(airX+w,airY,heatX,heatY+heatElectric*k,airHeat,air,'Atmosphere → heat pump evaporator (inferred)',k,[[1178,airY]])}
+ ${rect(airX,airY,w,h,air)}
+ ${text(airX,airY-14,'Atmosphere',18,650,hc)}
+ ${text(735,airY-14,'Heat harvested at the evaporator (inferred)',15,500,dim)}
+ </g>`;
+}
+function missingFlows(){
+ const items=(heading,x,rows)=>text(x,30,heading,19,650)+rows.map(([t,v],i)=>text(x,62+i*26,`${t}: ${f(v,1)}${Number.isFinite(v)?' kWh':''}`,15,500,dim)).join('');
+ return items('Sources',12,[['Solar',D.solar],['Off-peak imports',N.kwh],['Bonus imports',B.kwh],['Peak imports',P.kwh]])+
+  items('House battery',270,[['Charge',D.charge],['Discharge',D.discharge]])+
+  items('Home',510,[['House load',D.home],['Export',D.export]])+
+  items('End uses',710,[['Heat pump total',D.pump],['Space heating',D.heating],['Hot water',D.water],['Circulation',D.circ],['Auxiliary heater',D.aux],['Ioniq 5 · Zappi',D.ev],['Other household',D.other]]);
+}
+if(legacyPartial){
  put('note','<b>Complete billing · partial equipment data.</b> SolaX resumed at 14:07. Before then, battery input is taken from the inverter’s daily counter and assigned to off-peak, because almost nothing was imported in the daytime before 14:00. Home and other household use are estimates. No outlet or defrost readings: Loop 1 is the heating circuit, not heat pump flow.');
+}else if(!known){
+ put('note','<b>Complete billing · incomplete energy flow.</b> The readings could not establish a full-day flow from sources to end uses. Verified totals are shown without ribbons; dashes mean unavailable, not zero.');
+ $('rotateSankey').querySelector('strong').textContent='Rotate your phone to see the equipment totals';
+ $('rotateSankey').querySelector('p').textContent='The totals are easier to read in landscape.';
+ $('map').setAttribute('aria-label','Daily equipment totals');
+ $('wide').setAttribute('aria-label','Daily equipment totals, scrolls sideways on small screens');
 }
 const sankey=$('wide'),heatToggle=$('showHeat');let electricScroll=0;
 function renderSankey(showHeat){
+ if(!known){put('wide',svg(950,236,'Recorded totals; flow widths unavailable',missingFlows()));return;}
  showHeat=!!heat&&showHeat;
  heatToggle.setAttribute('aria-pressed',String(showHeat));
  sankey.classList.toggle('with-heat',showHeat);
- put('wide',svg(showHeat?1500:1240,showHeat?Math.max(465,Math.ceil(heatY+heat.heat*sankeyScale+12)):465,
-  'Sources, battery, home and end uses'+(showHeat?' plus heat delivered':''),supply()+uses(showHeat)+(showHeat?heatOutput():'')));
+ const electrical=supply(showHeat)+uses(showHeat);
+ const content=showHeat?`<g transform="translate(${sunGutter} 0)">${atmosphere()+sunSource()+electrical+heatOutput()}</g>`:electrical;
+ put('wide',svg(showHeat?1680+sunGutter:1240,showHeat?Math.ceil(airY+airHeat*sankeyScale+12):465,
+  'Sources, battery, home and end uses'+(showHeat?' plus atmospheric heat and heat delivered':''),content));
 }
 renderSankey(false);
-$('heatTools').hidden=!heat;
+$('heatTools').hidden=!known||!heat;
 heatToggle.addEventListener('click',()=>{
  const show=heatToggle.getAttribute('aria-pressed')==='false';
  if(show)electricScroll=sankey.scrollLeft;
@@ -249,14 +295,17 @@ heatToggle.addEventListener('click',()=>{
 $('portraitSankey').addEventListener('click',()=>{
  $('map').classList.add('portrait-ok');$('wide').focus({preventScroll:true});
 });
-if(D.partial){put('recon',`<span>Widths show kWh. Home off-peak includes battery and solar energy. End uses are split by when each one ran.</span><span>Home is a balance estimate, including losses</span>`);put('socNote','Battery charge available from 14:07. Half-hour equipment data starts at 14:30.')}else{
+if(legacyPartial){put('recon',`<span>Widths show kWh. Home off-peak includes battery and solar energy. End uses are split by when each one ran.</span><span>Home is a balance estimate, including losses</span>`);put('socNote','Battery charge available from 14:07. Half-hour equipment data starts at 14:30.')}else if(!known){
+ put('recon','Sources → house battery → home → end uses. No tariff-to-equipment split is claimed.');
+ put('socNote',D.socSegments?.length?'Battery charge is shown only where recorded.':'Battery state of charge: no verified readings.');
+}else{
 put('recon',`<span>Widths show kWh. Home off-peak includes battery, solar and bonus energy. End uses are split by when each one ran.</span><span>${q(D.gap)?`Meter difference: ${D.gap>0?'+':''}${q(D.gap)} · `:'Meter difference '}not assigned to a load</span>`);
 put('socNote',`Battery: ${D.socStart}% at midnight${D.fullAt?' · full at '+D.fullAt:''}${D.floorAt?' · 10% at '+D.floorAt:''} · ${D.socEnd}% at close`);
 }
 put('hours',S.map((r,i)=>`<button class="${r.band}" data-i="${i}" aria-label="${r.time}, ${labels[r.band]}, ${f(r.kwh,3)} kWh, ${gb(r.cost)}" aria-pressed="false" style="--colour:${C[r.band]}"></button>`).join(''));
 function bars(k){
  const cost=k==='cost',max=Math.max(...S.map(r=>r[k])),short=x=>{const s=f(x,cost?2:1);return x>0?(Number(s)?s.replace(/^0/,''):'0'):''};
- [...$('hours').children].forEach((e,i)=>e.style.setProperty('--value',100*S[i][k]/max+'%'));
+ [...$('hours').children].forEach((e,i)=>e.style.setProperty('--value',(max?100*S[i][k]/max:0)+'%'));
  put('totals',`<em>${cost?'£':'kWh'}</em>`+S.map(r=>`<span><b class="${r.band}">${short(r[k])}</b></span>`).join(''));
  put('barTitle',cost?'Grid cost by half-hour':'Grid imports by half-hour');
  document.querySelectorAll('#unit button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.unit===k)));
@@ -264,10 +313,16 @@ function bars(k){
 }
 document.querySelectorAll('#unit button').forEach(b=>b.onclick=()=>bars(b.dataset.unit));bars('kwh');
 const secs=S.length*1800;$('soc').setAttribute('viewBox',`0 0 ${secs} 104`);
-put('soc',`<path d="M0 2H${secs} M0 52H${secs} M0 102H${secs}" stroke="#1b3f4826" stroke-width="1" vector-effect="non-scaling-stroke"/><path d="${D.socPoints.map(([t,v],i)=>`${i?'L':'M'}${t} ${102-v}`).join(' ')}" fill="none" stroke="#fafaf6" stroke-width="4.5" vector-effect="non-scaling-stroke"/><path d="${D.socPoints.map(([t,v],i)=>`${i?'L':'M'}${t} ${102-v}`).join(' ')}" fill="none" stroke="#087357" stroke-width="2.6" vector-effect="non-scaling-stroke"/>`);
-const weather=S.every(r=>Number.isFinite(r.outside));
-const hasFlow=S.every(r=>Number.isFinite(r.flow)),events=D.defrost||[],plot=$('soc'),chart=$('hours').parentElement;
-const clock=t=>String(Math.floor(t/3600)).padStart(2,'0')+':'+String(Math.floor(t/60)%60).padStart(2,'0');
+const path=segments=>segments.map(p=>p.map(([t,y],i)=>`${i?'L':'M'}${t} ${y}`).join(' ')).join(' ');
+const batteryPaths=(D.socSegments||[D.socPoints]).filter(p=>p.length).map(p=>p.map(([t,v])=>[t,102-v]));
+put('soc',`<path d="M0 2H${secs} M0 52H${secs} M0 102H${secs}" stroke="#1b3f4826" stroke-width="1" vector-effect="non-scaling-stroke"/>${batteryPaths.length?`<path d="${path(batteryPaths)}" fill="none" stroke="#fafaf6" stroke-width="4.5" vector-effect="non-scaling-stroke"/><path d="${path(batteryPaths)}" fill="none" stroke="#087357" stroke-width="2.6" vector-effect="non-scaling-stroke"/>`:''}`);
+const weather=S.some(r=>Number.isFinite(r.outside));
+const hasFlow=S.some(r=>Number.isFinite(r.flow)),events=D.defrost||[],plot=$('soc'),chart=$('hours').parentElement;
+const clock=t=>{
+ if(t>=secs)return '24:00';
+ const i=Math.floor(t/1800),r=S[i], minute=String(+r.time.slice(3,5)+Math.floor(t%1800/60)).padStart(2,'0');
+ return r.time.slice(0,3)+minute+r.time.slice(5);
+};
 const battery=document.createElementNS(plot.namespaceURI,'g');battery.id='battery';battery.append(...Array.from(plot.children).slice(1));plot.append(battery);
 const REVEAL_MS=500,reveals=new Map(),reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 function stopReveal(id){
@@ -275,8 +330,8 @@ function stopReveal(id){
  cancelAnimationFrame(r.frame);$(id).removeAttribute('clip-path');r.clip.remove();reveals.delete(id);
 }
 function reveal(id,labels){
- const clip=document.createElementNS(plot.namespaceURI,'clipPath'),edge=document.createElementNS(plot.namespaceURI,'rect');
- clip.id=`reveal-${id}`;edge.setAttribute('height','104');edge.setAttribute('width','0');clip.append(edge);plot.append(clip);
+ const svgLayer=$(id).ownerSVGElement,clip=document.createElementNS(plot.namespaceURI,'clipPath'),edge=document.createElementNS(plot.namespaceURI,'rect');
+ clip.id=`reveal-${id}`;edge.setAttribute('height','104');edge.setAttribute('width','0');clip.append(edge);svgLayer.append(clip);
  const r={clip,frame:0,end:0},start=performance.now();reveals.set(id,r);$(id).setAttribute('clip-path',`url(#${clip.id})`);
  const draw=now=>{
   const progress=Math.max(0,Math.min(1,(now-start)/REVEAL_MS));r.end=secs*progress;edge.setAttribute('width',r.end);
@@ -297,23 +352,50 @@ function layer(id,label,color){
   if(animate)reveal(id,id==='defrost'?labels:[]);
  };$('layers').append(b);
 }
-const LINES={battery:{paths:[D.socPoints.map(([t,x])=>[t,102-x])],name:'House battery charge',color:'#087357',axis:'charge'}};
-for(const x of [0,50,100])chart.insertAdjacentHTML('beforeend',`<span class="degree charge" style="top:${100*(102-x)/104}%">${x}%</span>`);
-layer('battery','Battery %','#087357');
+const LINES={};
+const solarMax=10,solarBase=104,solarY=kw=>solarBase-102*Math.min(solarMax,kw)/solarMax;
+const solarKW=S.map(r=>Number.isFinite(r.pv)&&r.pv>=0?r.pv*2:null);
+if(solarKW.some(kw=>kw>0)){
+ const paths=[];let active=null;
+ for(const [i,kw] of solarKW.entries()){
+  if(!(kw>0)){active=null;continue;}
+  if(!active){active=[];paths.push(active);}
+  active.push([i*1800,solarY(kw)],[(i+1)*1800,solarY(kw)]);
+ }
+ const shade=$('pvShade'),color='#9d7100';shade.setAttribute('viewBox',`0 0 ${secs} 104`);
+ const area=paths.map(p=>path([p])+` L${p.at(-1)[0]} ${solarBase} L${p[0][0]} ${solarBase}Z`).join(' ');
+ shade.innerHTML=`<g id="solarPower"><path d="${area}" fill="#f3db74" fill-opacity=".43"/><path d="${path(paths)}" fill="none" stroke="#c99a1c" stroke-width="1" vector-effect="non-scaling-stroke"/></g>`;
+ LINES.solarPower={paths,name:'Solar generation',color,axis:'pv-axis'};
+ chart.parentElement.classList.add('solar-chart');
+ for(const kw of [0,5,10])chart.insertAdjacentHTML('beforeend',`<span class="degree pv-axis solarPower" style="top:${100*solarY(kw)/104}%">${kw} kW</span>`);
+ layer('solarPower','Solar kW','#d1a01f');
+ put('solarNote',`Solar shading shows average power per half-hour. Fixed scale: 0–10 kW.${solarKW.includes(null)?' Gaps in solar readings are left blank.':''}${solarKW.some(kw=>kw>solarMax)?' Values above 10 kW are clipped in the chart; the inspection panel shows the recorded value.':''}`);
+}else if(solarKW.every(kw=>kw===null))put('solarNote','No verified half-hour solar readings.');
+if(batteryPaths.length){
+ LINES.battery={paths:batteryPaths,name:'House battery charge',color:'#087357',axis:'charge'};
+ for(const x of [0,50,100])chart.insertAdjacentHTML('beforeend',`<span class="degree charge" style="top:${100*(102-x)/104}%">${x}%</span>`);
+ layer('battery','Battery %','#087357');
+}
 function curve(id,values,step,color,pts,span,axis){
- chart.parentElement.classList.add('weather');const all=span||values,lo=Math.floor(Math.min(...all)/step)*step,hi=Math.max(lo+step,Math.ceil(Math.max(...all)/step)*step),y=v=>96-88*(v-lo)/(hi-lo);
+ chart.parentElement.classList.add('weather');const all=(span||values).filter(Number.isFinite),lo=Math.floor(Math.min(...all)/step)*step,hi=Math.max(lo+step,Math.ceil(Math.max(...all)/step)*step),y=v=>96-88*(v-lo)/(hi-lo);
  if(axis!==false)for(const v of [lo,(lo+hi)/2,hi])chart.insertAdjacentHTML('beforeend',`<span class="degree ${axis||id}" style="top:${100*y(v)/104}%">${v}°C</span>`);
- const line=(pts||values.map((v,i)=>[1800*i+900,v])).map(([t,v],i)=>`${i?'L':'M'}${t} ${y(v)}`).join(' ');
- LINES[id]={paths:[(pts||values.map((v,i)=>[1800*i+900,v])).map(([t,v])=>[t,y(v)])],color,axis:id==='outdoor'?'outdoor':'water',name:{outdoor:'Outside temperature',dhw:'Hot water temperature',supply:D.partial?'Heating circuit temperature (Loop 1)':'Heat pump flow temperature'}[id]};
+ const segments=[];let gap=true;
+ for(const [t,v] of pts||values.map((v,i)=>[1800*i+900,v])){
+  if(!Number.isFinite(v)){gap=true;continue;}
+  if(gap){segments.push([]);gap=false;}
+  segments[segments.length-1].push([t,y(v)]);
+ }
+ const line=path(segments);
+ LINES[id]={paths:segments,color,axis:id==='outdoor'?'outdoor':'water',name:{outdoor:'Outside temperature',dhw:'Hot water temperature',supply:loop?'Heating circuit temperature (Loop 1)':'Heat pump flow temperature'}[id]};
  const pen=(c,w)=>`<path d="${line}" stroke="${c}" stroke-width="${w}" vector-effect="non-scaling-stroke"/>`;
  const frost=id==='outdoor';
  plot.insertAdjacentHTML('beforeend',`<g id="${id}" fill="none" stroke-linejoin="round" stroke-linecap="round">${pen('white',5)}${pen(color,2.6)}${frost?`<clipPath id="cold"><rect x="0" width="${secs}" y="${y(4)}" height="${y(-2)-y(4)}"/></clipPath><g clip-path="url(#cold)">${pen('#20739a',3.8)}${pen('#8bdcff',2.7)}</g>`:''}</g>`);
 }
-const range=k=>[Math.min(...S.map(r=>r[k])),Math.max(...S.map(r=>r[k]))].map(x=>f(x,1)).join('–');
+const range=k=>{const values=S.map(r=>r[k]).filter(Number.isFinite);return [Math.min(...values),Math.max(...values)].map(x=>f(x,1)).join('–')};
 if(weather){curve('outdoor',S.map(r=>r.outside),1,'#c13b31');layer('outdoor','Outside °C','linear-gradient(90deg,#75cfff 50%,#c13b31 50%)')}
 const hasDhw=Array.isArray(D.dhw),water=[...(hasFlow?S.map(r=>r.flow):[]),...(hasDhw?D.dhw.map(p=>p[1]):[])];
 if(hasDhw){curve('dhw',S.map(r=>r.dhw),10,'#b07a00',D.dhw,water,'water');layer('dhw','Hot water °C','#b07a00')}
-if(hasFlow){curve('supply',S.map(r=>r.flow),10,'#8139ac',null,water,hasDhw?false:'water');layer('supply',D.partial?'Loop 1 °C':'Flow °C','#8139ac')}
+if(hasFlow){curve('supply',S.map(r=>r.flow),10,'#8139ac',null,water,hasDhw?false:'water');layer('supply',flowName+' °C','#8139ac')}
 if(events.length){plot.insertAdjacentHTML('beforeend',`<g id="defrost">${events.map(t=>`<path d="M${t} 1v101" stroke="#21374d" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`).join('')}</g>`);events.forEach(t=>chart.insertAdjacentHTML('beforeend',`<span class="degree defrost" aria-hidden="true" style="left:${100*t/secs}%">defrost</span>`));layer('defrost','Defrost','#21374d');}
 // Highlight a line only when the pointer is close to it and clearly nearer to it than to any other.
 const REACH=7,CLEAR=5;let focused=null;
@@ -323,6 +405,7 @@ function highlight(id){
  for(const k of [...Object.keys(LINES),...(events.length?['defrost']:[])]){$(k).classList.toggle('dim',!!on&&k!==id);document.querySelector(`#layers [aria-controls=${k}]`).classList.toggle('dim',!!on&&k!==id)}
  chart.querySelectorAll('.degree').forEach(e=>e.classList.toggle('dim',!!on&&!e.classList.contains(id)&&!(on.axis&&e.classList.contains(on.axis))));
  chart.classList.toggle('showCharge',id==='battery');
+ chart.classList.toggle('showSolar',id==='solarPower');
  tag.hidden=!on;if(on){tag.textContent=on.name;tag.style.color=on.color}
 }
 function nearest(e){
@@ -332,26 +415,27 @@ function nearest(e){
   for(const p of LINES[k].paths)for(let i=1;i<p.length;i++){
    if(p[i-1][0]>end)break;
    const ax=p[i-1][0]/secs*r.width,ay=p[i-1][1]/104*r.height,dx=p[i][0]/secs*r.width-ax,dy=p[i][1]/104*r.height-ay,n=dx*dx+dy*dy;
-   const last=p[i][0]>end?(end-p[i-1][0])/(p[i][0]-p[i-1][0]):1;
+   const last=p[i][0]>end&&p[i][0]>p[i-1][0]?(end-p[i-1][0])/(p[i][0]-p[i-1][0]):1;
    const u=n?Math.max(0,Math.min(last,((X-ax)*dx+(Y-ay)*dy)/n)):0;best=Math.min(best,Math.hypot(X-ax-u*dx,Y-ay-u*dy))}
   return [best,k]}).sort((a,b)=>a[0]-b[0]);
  return near.length&&near[0][0]<=REACH&&(near.length<2||near[1][0]-near[0][0]>=CLEAR)?near[0][1]:null;
 }
 chart.addEventListener('pointermove',e=>highlight(e.pointerType==='touch'?null:nearest(e)));
 chart.addEventListener('pointerleave',()=>highlight(null));
-if(weather)put('ambient',`<span id="tempRead">Outside ${range('outside')} °C${hasFlow?(D.partial?' · Loop 1 ':' · Flow ')+range('flow')+' °C':''}${hasDhw?' · Hot water '+f(Math.min(...D.dhw.map(p=>p[1])),1)+'–'+f(Math.max(...D.dhw.map(p=>p[1])),1)+' °C':''}</span><div class="frostNote">${D.partial?'MET Norway outside · Kronoterm Loop 1 on left.':'Kronoterm · Half-hour means.'} ${hasFlow&&!D.partial?'Flow (outlet) on left, outside on right. ':''}${hasDhw?'Hot water is the DHW thermostat reading, on the left scale.'+(D.dhwRuns.length?' Runs: '+D.dhwRuns.map(([a,b])=>clock(a)+'–'+clock(b)).join(', ')+'. ':' '):''}Light blue: −2 to +4 °C, higher frost risk in damp air. Red: outside this range.${events.length?'<br>Dashed lines · Recorded defrost starts: '+events.map(clock).join(', '):''}</div>`);
-[...$('hours').children].forEach((e,i)=>e.setAttribute('aria-label',e.getAttribute('aria-label')+(weather?`, outside ${f(S[i].outside,1)} °C`:'')+(hasFlow?`, ${D.partial?"loop 1":"flow"} ${f(S[i].flow,1)} °C`:'')));
+if(weather||hasFlow||hasDhw)put('ambient',`<span id="tempRead">${weather?'Outside '+range('outside')+' °C':''}${hasFlow?(weather?' · ':'')+flowName+' '+range('flow')+' °C':''}${hasDhw?' · Hot water '+f(Math.min(...D.dhw.map(p=>p[1])),1)+'–'+f(Math.max(...D.dhw.map(p=>p[1])),1)+' °C':''}</span><div class="frostNote">${weather?(D.outsideSource||(legacyPartial?'MET Norway outside':'Kronoterm outside'))+' · half-hour means. ':''}${hasFlow?(loop?'Loop 1 is the heating circuit, not outlet flow. ':'Flow (outlet) on left. '):''}${hasDhw?'Hot water is the DHW thermostat reading, on the left scale.'+(D.dhwRuns.length?' Runs: '+D.dhwRuns.map(([a,b])=>clock(a)+'–'+clock(b)).join(', ')+'. ':' '):''}${weather?'Light blue: −2 to +4 °C, higher frost risk in damp air. Red: outside this range.':''}${events.length?'<br>Dashed lines · Recorded defrost starts: '+events.map(clock).join(', '):D.defrostAvailable===false?' Defrost telemetry unavailable.':''}</div>`);
+[...$('hours').children].forEach((e,i)=>e.setAttribute('aria-label',e.getAttribute('aria-label')+(weather?`, outside ${f(S[i].outside,1)} °C`:'')+(hasFlow?`, ${flowName} ${f(S[i].flow,1)} °C`:'')));
 if(D.cop){const est=D.cop.kind==='estimated';$('copPanel').hidden=false;put('copTag',`${est?'<span>≈</span>':''}${f(D.cop.cop,1)}`);put('copNote',est?'Estimated from how much heat the house needed.':'As reported by the heat pump.')}
 put('ticks',S.map((r,i)=>i%8?'':`<span style="left:${100*i/S.length}%">${r.time}</span>`).join('')+'<span style="left:100%">24:00</span>');
-if(bonus.length){put('saved',`${gb(D.saving)} below peak`);put('boNote',`Same imports priced at ${f(B.rate*100)}p instead of ${f(P.rate*100)}p/kWh.`);
+if(bonus.length&&Number.isFinite(P.rate)){put('saved',`${gb(D.saving)} below peak`);put('boNote',`Same imports priced at ${f(B.rate*100)}p instead of ${f(P.rate*100)}p/kWh.`);
 put('rows',bonus.map(r=>`<button class="bonusRow" data-i="${S.indexOf(r)}"><span>${r.time}–${r.end}</span><span>${f(r.kwh,3)} kWh</span><span class="tag">${money(r.kwh*P.rate-r.cost)} less</span></button>`).join(''));
 put('boTotal',`<b>${f(B.kwh,3)} kWh</b> cost <b>${gb(B.cost)}</b> rather than ${gb(B.kwh*P.rate)} at peak.`);
 const smallest=bonus.reduce((a,b)=>a.kwh<b.kwh?a:b);
-put('keynote',`<strong>From ${smallest.time} to ${smallest.end}</strong>, the home used about ${f(smallest.load)} kWh but imported only ${f(smallest.kwh,3)} kWh${smallest.out>.2?' because the battery was discharging':''}. ${B.batt<.005?'The battery took no measurable grid top-up in any bonus slot.':f(B.batt)+' kWh of bonus imports went to the battery.'}`);
+if(known&&Number.isFinite(smallest.load))put('keynote',`<strong>From ${smallest.time} to ${smallest.end}</strong>, the home used about ${f(smallest.load)} kWh but imported only ${f(smallest.kwh,3)} kWh${smallest.out>.2?' because the battery was discharging':''}. ${B.batt<.005?'The battery took no measurable grid top-up in any bonus slot.':f(B.batt)+' kWh of bonus imports went to the battery.'}`);
+}else if(bonus.length){$('saved').hidden=true;put('boNote','No billed peak imports to compare against.');put('rows',bonus.map(r=>`<button class="bonusRow" data-i="${S.indexOf(r)}"><span>${r.time}–${r.end}</span><span>${f(r.kwh,3)} kWh</span><span>${money(r.cost)}</span></button>`).join(''));
 }else{put('boNote','No bonus-rate imports were billed outside the overnight window.');$('saved').hidden=true;$('keynote').hidden=true}
-function choose(i){const r=S[i];if(!r)return;if(weather)put('tempRead',`${r.time} · Outside ${f(r.outside,1)} °C${hasFlow?(D.partial?" · Loop 1 ":" · Flow ")+f(r.flow,1)+" °C":""}${hasDhw?" · Hot water "+f(r.dhw,1)+" °C":""}`);document.querySelectorAll('#hours button').forEach((e,j)=>e.setAttribute('aria-pressed',String(i===j)));document.querySelectorAll('.bonusRow').forEach(e=>e.classList.toggle('active',Number(e.dataset.i)===i));put('selection',`<b class="${r.band}">${r.time}–${r.end} · ${labels[r.band]}</b><span>Import ${f(r.kwh,3)} kWh · ${money(r.cost)}</span><span>Home ≈ ${f(r.load)} kWh</span><span>Solar ≈ ${f(r.pv)} kWh</span><span>Battery ≈ ${f(r.in)} in / ${f(r.out)} out</span>${weather?`<span>Outside ${f(r.outside,1)} °C</span>`:""}${hasFlow?`<span>${D.partial?"Loop 1":"Flow"} ${f(r.flow,1)} °C</span>`:""}${hasDhw?`<span>Hot water ${f(r.dhw,1)} °C</span>`:""}`)}
+function choose(i){const r=S[i];if(!r)return;if(weather)put('tempRead',`${r.time} · Outside ${f(r.outside,1)} °C${hasFlow?(" · "+flowName+" ")+f(r.flow,1)+" °C":""}${hasDhw?" · Hot water "+f(r.dhw,1)+" °C":""}`);document.querySelectorAll('#hours button').forEach((e,j)=>e.setAttribute('aria-pressed',String(i===j)));document.querySelectorAll('.bonusRow').forEach(e=>e.classList.toggle('active',Number(e.dataset.i)===i));put('selection',`<b class="${r.band}">${r.time}–${r.end} · ${labels[r.band]}</b><span>Import ${f(r.kwh,3)} kWh · ${money(r.cost)}</span><span>Home ≈ ${f(r.load)} kWh</span><span>${solarKW[i]===null?'Solar —':`Solar ${f(solarKW[i],2)} kW avg · ${f(r.pv)} kWh`}</span><span>Battery ≈ ${f(r.in)} in / ${f(r.out)} out</span>${weather?`<span>Outside ${f(r.outside,1)} °C</span>`:""}${hasFlow?`<span>${flowName} ${f(r.flow,1)} °C</span>`:""}${hasDhw?`<span>Hot water ${f(r.dhw,1)} °C</span>`:""}`)}
 document.querySelectorAll('button[data-i]').forEach(el=>{const i=+el.dataset.i;el.onclick=el.onfocus=()=>choose(i);if(el.parentNode.id==='hours'){el.onpointerenter=e=>{if(e.pointerType==='mouse')choose(i)};el.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();$('hours').children[Math.max(0,Math.min(S.length-1,i+(e.key==='ArrowLeft'?-1:1)))].focus()}}}});
-const audit=[['Octopus · actual import prices',`All ${S.length} half-hours come from Kraken billing via Predbat, not the live tariff sensor. Low-rate imports outside 23:30–05:30 are bonus imports. The comparison reprices those same units at the day’s weighted peak price; it does not model changing your usage. Total includes standing charge, before any export credit.`],
+const audit=[['Octopus · actual import prices',`${D.billingArchive?`All ${S.length} half-hours use the reviewed historical billing snapshot. Later Predbat data differs and has not replaced it.`:`All ${S.length} half-hours come from Kraken billing via Predbat, not the live tariff sensor.`} Low-rate imports outside 23:30–05:30 are bonus imports. The comparison reprices those same units at the day’s weighted peak price; it does not model changing your usage. Total includes standing charge, before any export credit.`],
 ['SolaX · source allocation',`For every recorded change, solar covers simultaneous charging first, then the house. Battery discharge covers remaining load before grid. Integrating those watts gives ${f(D.rawGrid)} kWh implied import (${f(D.rawGridError*100)}% from SolaX) and ${f(D.rawHome)} kWh used (${f(D.rawHomeError*100)}% from the house integral). Both are within 3%.`],
 ['Why the totals differ',`The bill measures ${f(D.grid,3)} kWh imported; SolaX measures ${f(D.meter)}. The drawing uses billed grid totals, the solar and battery counters and the ${f(D.home)} kWh house integral. The ${f(Math.abs(D.gap),3)} kWh mismatch is not household consumption. SolaX registered ${f(D.export)} kWh exported. The power model’s ${f(D.excess)} kWh of apparent surplus is not evidence of export.`],
 ['Battery · not an efficiency test',`The ${f(D.charge-D.discharge)} kWh difference between input and output includes conversion, storage changes and metering effects. The solar-to-battery estimate is ${f(D.solarBatt)} kWh. Remaining charge is divided by the observed grid charging in each band; the rest of each band goes direct. Small splits are below meter precision.`],
@@ -359,7 +443,8 @@ const audit=[['Octopus · actual import prices',`All ${S.length} half-hours come
 ['Zappi · charger energy',`The day counter recorded ${f(D.ev)} kWh. Integrating the Zappi power gives about ${f(D.evCheck)} kWh. Neither Octopus’s EV billing allocation nor battery percentage is a charger meter. Other household is the remainder after the heat pump and car, including measurement error.`]];
 const splitNote=['Off-peak and peak by end use',`Heating, hot water, circulation and the car are placed in time by their own meters, about every five minutes. Each takes that half-hour’s mix of battery, solar and grid energy, which assumes everything running at the same moment shares the same mix. Other household is the remainder, so the peak flows always add up to the ${f(P.direct)} kWh billed at peak that went straight to the home. Battery energy counts as off-peak; ${f(P.batt,2)} kWh of what charged it was bought at peak.`];audit.push(splitNote);
 if(D.cop){const c=D.cop;audit.push(['Heat pump COP',`${f(c.electric,1)} kWh of electricity gave ${c.kind==='estimated'?'about ':''}${f(c.heat,0)} kWh of heat, including hot water. `+(c.kind==='estimated'?`Estimated, likely ${f(c.low,1)}–${f(c.high,1)}: the house needs about ${f(c.kwk,2)} kW per °C below ${f(c.indoor,0)} °C, fitted to 18–22 December when the heat pump still reported its heat. Assumes a steady ${f(c.indoor,0)} °C indoors.`:'Heat is as reported by the heat pump, not a separate heat meter.')])}
-if(D.partial)audit.splice(1,audit.length-2,['Daily estimate','Billed imports + solar + battery discharge − battery charge − export. Other use is the residual after the recorded heat pump and Zappi counters. The heat pump counter last changed at 20:59; late usage is unverified.'],['Coverage','Outside: recorded MET Norway weather for the home. Loop 1: last observed value held between updates, including a gap at 05:48. Dashes mean missing, not zero.']);
+if(legacyPartial)audit.splice(1,6,['Daily estimate','Billed imports + solar + battery discharge − battery charge − export. Other use is the residual after the recorded heat pump and Zappi counters. The heat pump counter last changed at 20:59; late usage is unverified.'],['Coverage','Outside: recorded MET Norway weather for the home. Loop 1: last observed value held between updates, including a gap at 05:48. Dashes mean missing, not zero.']);
+if(!known){audit.splice(1,7,['Equipment coverage','Only verified counter totals and covered half-hours are shown. Dashes are unavailable or unreconciled values, not zero. The flow and peak split are not estimated.']);}
 put('audit',audit.map(([h,p])=>`<p><strong>${h}</strong>${p}</p>`).join(''));
-put('access','<table><thead><tr><th>Start</th><th>Price band</th><th>Grid kWh</th><th>Energy cost</th><th>Home ≈ kWh</th><th>PV ≈ kWh</th><th>Battery in ≈</th><th>Out ≈</th>'+(weather?'<th>Outside °C</th>':'')+(hasFlow?(D.partial?'<th>Loop 1 °C</th>':'<th>Flow °C</th>'):'')+(hasDhw?'<th>Hot water °C</th>':'')+' </tr></thead><tbody>'+S.map(r=>`<tr><td>${r.time}</td><td class="${r.band}">${labels[r.band]}</td><td>${f(r.kwh,3)}</td><td>${money(r.cost)}</td><td>${f(r.load,3)}</td><td>${f(r.pv,3)}</td><td>${f(r.in,3)}</td><td>${f(r.out,3)}</td>${weather?`<td>${f(r.outside,1)}</td>`:""}${hasFlow?`<td>${f(r.flow,1)}</td>`:""}${hasDhw?`<td>${f(r.dhw,1)}</td>`:""}</tr>`).join('')+'</tbody></table>');
+put('access','<table><thead><tr><th>Start</th><th>Price band</th><th>Grid kWh</th><th>Energy cost</th><th>Home ≈ kWh</th><th>PV ≈ kWh</th><th>Battery in ≈</th><th>Out ≈</th>'+(weather?'<th>Outside °C</th>':'')+(hasFlow?('<th>'+flowName+' °C</th>'):'')+(hasDhw?'<th>Hot water °C</th>':'')+' </tr></thead><tbody>'+S.map(r=>`<tr><td>${r.time}</td><td class="${r.band}">${labels[r.band]}</td><td>${f(r.kwh,3)}</td><td>${money(r.cost)}</td><td>${f(r.load,3)}</td><td>${f(r.pv,3)}</td><td>${f(r.in,3)}</td><td>${f(r.out,3)}</td>${weather?`<td>${f(r.outside,1)}</td>`:""}${hasFlow?`<td>${f(r.flow,1)}</td>`:""}${hasDhw?`<td>${f(r.dhw,1)}</td>`:""}</tr>`).join('')+'</tbody></table>');
 </script></body></html>
