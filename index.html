@@ -42,9 +42,9 @@ svg .solid{font-weight:650}
  #rotateSankey button{min-height:44px;border:0;background:none;color:#24534c;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
  @media(prefers-reduced-motion:no-preference){
   #rotateSankey .phone{animation:rotate-phone 1.55s ease-in-out 3 both}
-  @keyframes rotate-phone{0%,18%{transform:rotate(0deg)}55%,100%{transform:rotate(-90deg)}}
+  @keyframes rotate-phone{0%,18%{transform:rotate(0deg)}55%,100%{transform:rotate(90deg)}}
  }
- @media(prefers-reduced-motion:reduce){#rotateSankey .phone{transform:rotate(-90deg)}}
+ @media(prefers-reduced-motion:reduce){#rotateSankey .phone{transform:rotate(90deg)}}
 }
 #recon{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--dim);padding:6px 0 15px;border-bottom:1px solid var(--soft)}
 .lower{display:grid;grid-template-columns:1.6fr 1fr;gap:36px;padding:18px 0}
@@ -153,7 +153,7 @@ main{max-width:none}
 <p>The energy flows are easier to read in landscape.</p>
 <button type="button" id="portraitSankey" aria-controls="wide">View in portrait anyway</button>
 </div><div id="wide" tabindex="0" aria-label="Energy Sankey, scrolls sideways on small screens"></div></section><div id="recon"></div>
-<div class="lower"><section><div class="sectionTitle"><h2 id="barTitle"></h2><div id="unit" role="group" aria-label="Show bars as"><button data-unit="kwh">kWh</button><button data-unit="cost">£</button></div></div><div id="layers"></div><div class="subline" id="socNote"></div><div id="ambient" class="subline"></div><div class="chart"><div id="totals" aria-hidden="true"></div><div id="hours" aria-label="Inspect a half-hour"></div><svg id="soc" preserveAspectRatio="none" aria-hidden="true"></svg></div><div class="axis" id="ticks"></div><div id="selection" aria-live="polite">Select a bar or a bonus slot to inspect that half-hour.</div><p class="subline" id="barsNote"></p></section>
+<div class="lower"><section><div class="sectionTitle"><h2 id="barTitle"></h2><div id="unit" role="group" aria-label="Show bars as"><button data-unit="kwh">kWh</button><button data-unit="cost">£</button></div></div><div id="layers"></div><div class="chart"><div id="totals" aria-hidden="true"></div><div id="hours" aria-label="Inspect a half-hour"></div><svg id="soc" preserveAspectRatio="none" aria-hidden="true"></svg></div><div class="axis" id="ticks"></div><div id="selection" aria-live="polite">Select a bar or a bonus slot to inspect that half-hour.</div><div class="subline" id="socNote"></div><div id="ambient" class="subline"></div><p class="subline" id="barsNote"></p></section>
 <section id="bonusPanel"><div class="sectionTitle"><h2>Octopus bonus slots</h2><span class="tag" id="saved"></span></div><p class="subline" id="boNote"></p><div class="rows" id="rows"></div><p class="subline" id="boTotal"></p></section></div><p id="keynote"></p></article>
 <section id="extra"><section id="copPanel" hidden><h2>Heat pump COP - who cares?</h2><div id="copTag"></div><p class="subline" id="copNote"></p></section><details><summary>How the figures reconcile</summary><div id="audit"></div></details><details><summary>Energy and cost by half-hour</summary><div id="access"></div></details></section></main>
 <script>
@@ -163,7 +163,7 @@ const f=(x,n=2)=>Number.isFinite(x)?Number(x).toFixed(n):'—',gb=x=>'£'+f(x),p
 const C={night:'#357ec4',peak:'#e36138',bonus:'#9151ba',solar:'#e7a81c',bat:'#149772',home:'#1f434c',heat:'#198590',water:'#36a3ad',circ:'#25747c',ev:'#465994',other:'#819299',zero:'#b2bab6'};
 const N=D.night,B=D.bonus,P=D.peak, S=D.slots, bonus=S.filter(r=>r.band==='bonus'),labels={night:'Off-peak',bonus:'Bonus',peak:'Peak',zero:'No import'};
 const bandLabel=(t)=>`${gb(t.cost)}  ·  ${t.rate?f(t.rate*100)+'p':'—'}/kWh`;
-document.title=`Electricity flow · ${D.dateLabel}`;put('date',D.dateLabel+' · '+D.zone+' · v1.7');put('bill',`<b>${gb(D.total)}</b><p>${gb(D.energy)} energy + ${gb(D.standing)} standing<span class="charge"> charge</span></p>`);
+document.title=`Electricity flow · ${D.dateLabel}`;put('date',D.dateLabel+' · '+D.zone+' · v1.9');put('bill',`<b>${gb(D.total)}</b><p>${gb(D.energy)} energy + ${gb(D.standing)} standing<span class="charge"> charge</span></p>`);
 put('strap',`<p><strong class="peak">Peak</strong> accounted for <b>${pct(P.kwh/D.grid)}</b> of grid imports and <b>${pct(P.cost/D.energy)}</b> of energy cost.</p><p class="unit">Grid ${f(D.grid,3)} kWh &nbsp; · &nbsp; Home ${D.partial?"≈ ":""}${f(D.home)} kWh &nbsp; · &nbsp; Export ${f(D.export,1)} kWh</p>`);
 function svg(w,h,title,content){return `<svg role="img" aria-label="${title}" viewBox="0 0 ${w} ${h}"><title>${title}</title>${content}</svg>`}
 function text(x,y,s,size=16,weight=400,col='#16353c',anchor='start'){return `<text x="${x}" y="${y}" style="fill:${col};font-size:${size}px;font-weight:${weight}" text-anchor="${anchor}">${s}</text>`}
@@ -243,7 +243,34 @@ const weather=S.every(r=>Number.isFinite(r.outside));
 const hasFlow=S.every(r=>Number.isFinite(r.flow)),events=D.defrost||[],plot=$('soc'),chart=$('hours').parentElement;
 const clock=t=>String(Math.floor(t/3600)).padStart(2,'0')+':'+String(Math.floor(t/60)%60).padStart(2,'0');
 const battery=document.createElementNS(plot.namespaceURI,'g');battery.id='battery';battery.append(...Array.from(plot.children).slice(1));plot.append(battery);
-function layer(id,label,color){const b=document.createElement('button');b.textContent=label;b.style.setProperty('--sw',color);b.setAttribute('aria-pressed','true');b.setAttribute('aria-controls',id);b.onclick=()=>{const hide=b.getAttribute('aria-pressed')==='true';b.setAttribute('aria-pressed',String(!hide));$(id).style.display=hide?'none':'';document.querySelectorAll('.degree.'+id).forEach(el=>el.hidden=hide);const off=x=>!$(x)||$(x).style.display==='none';document.querySelectorAll('.degree.water').forEach(el=>el.hidden=off('supply')&&off('dhw'))};$('layers').append(b)}
+const REVEAL_MS=500,reveals=new Map(),reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+function stopReveal(id){
+ const r=reveals.get(id);if(!r)return;
+ cancelAnimationFrame(r.frame);$(id).removeAttribute('clip-path');r.clip.remove();reveals.delete(id);
+}
+function reveal(id,labels){
+ const clip=document.createElementNS(plot.namespaceURI,'clipPath'),edge=document.createElementNS(plot.namespaceURI,'rect');
+ clip.id=`reveal-${id}`;edge.setAttribute('height','104');edge.setAttribute('width','0');clip.append(edge);plot.append(clip);
+ const r={clip,frame:0,end:0},start=performance.now();reveals.set(id,r);$(id).setAttribute('clip-path',`url(#${clip.id})`);
+ const draw=now=>{
+  const progress=Math.max(0,Math.min(1,(now-start)/REVEAL_MS));r.end=secs*progress;edge.setAttribute('width',r.end);
+  labels.forEach((el,i)=>el.hidden=events[i]>r.end);
+  if(progress===1)stopReveal(id);else r.frame=requestAnimationFrame(draw);
+ };
+ r.frame=requestAnimationFrame(draw);
+}
+function layer(id,label,color){
+ const b=document.createElement('button');b.textContent=label;b.style.setProperty('--sw',color);b.setAttribute('aria-pressed','true');b.setAttribute('aria-controls',id);
+ b.onclick=()=>{
+  const hide=b.getAttribute('aria-pressed')==='true',animate=!hide&&!reducedMotion.matches;
+  const labels=[...chart.querySelectorAll('.degree.'+id)];
+  b.setAttribute('aria-pressed',String(!hide));$(id).style.display=hide?'none':'';stopReveal(id);
+  if(hide&&focused===id)highlight(null);
+  labels.forEach(el=>el.hidden=hide||(animate&&id==='defrost'));
+  const off=x=>!$(x)||$(x).style.display==='none';chart.querySelectorAll('.degree.water').forEach(el=>el.hidden=off('supply')&&off('dhw'));
+  if(animate)reveal(id,id==='defrost'?labels:[]);
+ };$('layers').append(b);
+}
 const LINES={battery:{paths:[D.socPoints.map(([t,x])=>[t,102-x])],name:'House battery charge',color:'#087357',axis:'charge'}};
 for(const x of [0,50,100])chart.insertAdjacentHTML('beforeend',`<span class="degree charge" style="top:${100*(102-x)/104}%">${x}%</span>`);
 layer('battery','Battery %','#087357');
@@ -275,10 +302,12 @@ function highlight(id){
 function nearest(e){
  const r=plot.getBoundingClientRect(),X=e.clientX-r.left,Y=e.clientY-r.top;
  if(X<0||Y<0||X>r.width||Y>r.height)return null;
- const near=Object.keys(LINES).filter(k=>$(k).style.display!=='none').map(k=>{let best=Infinity;
+ const near=Object.keys(LINES).filter(k=>$(k).style.display!=='none').map(k=>{let best=Infinity;const end=reveals.get(k)?.end??secs;
   for(const p of LINES[k].paths)for(let i=1;i<p.length;i++){
+   if(p[i-1][0]>end)break;
    const ax=p[i-1][0]/secs*r.width,ay=p[i-1][1]/104*r.height,dx=p[i][0]/secs*r.width-ax,dy=p[i][1]/104*r.height-ay,n=dx*dx+dy*dy;
-   const u=n?Math.max(0,Math.min(1,((X-ax)*dx+(Y-ay)*dy)/n)):0;best=Math.min(best,Math.hypot(X-ax-u*dx,Y-ay-u*dy))}
+   const last=p[i][0]>end?(end-p[i-1][0])/(p[i][0]-p[i-1][0]):1;
+   const u=n?Math.max(0,Math.min(last,((X-ax)*dx+(Y-ay)*dy)/n)):0;best=Math.min(best,Math.hypot(X-ax-u*dx,Y-ay-u*dy))}
   return [best,k]}).sort((a,b)=>a[0]-b[0]);
  return near.length&&near[0][0]<=REACH&&(near.length<2||near[1][0]-near[0][0]>=CLEAR)?near[0][1]:null;
 }
