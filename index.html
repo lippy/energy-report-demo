@@ -32,9 +32,15 @@ svg .solid{font-weight:650}
 #map{margin:9px 0 2px}
 #map .flow:hover{fill-opacity:.8}
 #wide{overflow-x:auto;overscroll-behavior-x:contain}#wide svg{min-width:840px}
+#wide.with-heat svg{min-width:1016px}
+#wide .sink-labels text{paint-order:stroke;stroke:var(--paper);stroke-width:3px;stroke-linejoin:round}
+.map-tools{display:flex;justify-content:flex-end;padding:0 var(--r,0px) 4px var(--l,0px)}
+.map-tools[hidden]{display:none}
+#showHeat{min-height:44px;padding:0 13px;border:1px solid #cbdad7;border-radius:16px;background:var(--paper);color:#15353d;font:600 13px system-ui;cursor:pointer}
+#showHeat[aria-pressed=true]{background:#0d6878;border-color:#0d6878;color:white}
 #rotateSankey{display:none}
 @media screen and (orientation:portrait) and (max-width:600px) and (pointer:coarse){
- #map:not(.portrait-ok) #wide{display:none}
+ #map:not(.portrait-ok) #wide,#map:not(.portrait-ok) .map-tools{display:none}
  #map:not(.portrait-ok) #rotateSankey{display:grid;justify-items:center;text-align:center;gap:6px;padding:20px 12px 14px;border-block:1px solid #cbdad7}
  #rotateSankey svg{width:54px;height:54px;color:#087357}
  #rotateSankey .phone{transform-origin:24px 24px}
@@ -152,7 +158,7 @@ main{max-width:none}
 <strong>Rotate your phone to see the Sankey</strong>
 <p>The energy flows are easier to read in landscape.</p>
 <button type="button" id="portraitSankey" aria-controls="wide">View in portrait anyway</button>
-</div><div id="wide" tabindex="0" aria-label="Energy Sankey, scrolls sideways on small screens"></div></section><div id="recon"></div>
+</div><div class="map-tools" id="heatTools" hidden><button type="button" id="showHeat" aria-pressed="false" aria-controls="wide">Show Heat</button></div><div id="wide" tabindex="0" aria-label="Energy Sankey, scrolls sideways on small screens"></div></section><div id="recon"></div>
 <div class="lower"><section><div class="sectionTitle"><h2 id="barTitle"></h2><div id="unit" role="group" aria-label="Show bars as"><button data-unit="kwh">kWh</button><button data-unit="cost">£</button></div></div><div id="layers"></div><div class="chart"><div id="totals" aria-hidden="true"></div><div id="hours" aria-label="Inspect a half-hour"></div><svg id="soc" preserveAspectRatio="none" aria-hidden="true"></svg></div><div class="axis" id="ticks"></div><div id="selection" aria-live="polite">Select a bar or a bonus slot to inspect that half-hour.</div><div class="subline" id="socNote"></div><div id="ambient" class="subline"></div><p class="subline" id="barsNote"></p></section>
 <section id="bonusPanel"><div class="sectionTitle"><h2>Octopus bonus slots</h2><span class="tag" id="saved"></span></div><p class="subline" id="boNote"></p><div class="rows" id="rows"></div><p class="subline" id="boTotal"></p></section></div><p id="keynote"></p></article>
 <section id="extra"><section id="copPanel" hidden><h2>Heat pump COP - who cares?</h2><div id="copTag"></div><p class="subline" id="copNote"></p></section><details><summary>How the figures reconcile</summary><div id="audit"></div></details><details><summary>Energy and cost by half-hour</summary><div id="access"></div></details></section></main>
@@ -163,68 +169,88 @@ const f=(x,n=2)=>Number.isFinite(x)?Number(x).toFixed(n):'—',gb=x=>'£'+f(x),p
 const C={night:'#357ec4',peak:'#e36138',bonus:'#9151ba',solar:'#e7a81c',bat:'#149772',home:'#1f434c',heat:'#198590',water:'#36a3ad',circ:'#25747c',ev:'#465994',other:'#819299',zero:'#b2bab6'};
 const N=D.night,B=D.bonus,P=D.peak, S=D.slots, bonus=S.filter(r=>r.band==='bonus'),labels={night:'Off-peak',bonus:'Bonus',peak:'Peak',zero:'No import'};
 const bandLabel=(t)=>`${gb(t.cost)}  ·  ${t.rate?f(t.rate*100)+'p':'—'}/kWh`;
-document.title=`Electricity flow · ${D.dateLabel}`;put('date',D.dateLabel+' · '+D.zone+' · v1.9');put('bill',`<b>${gb(D.total)}</b><p>${gb(D.energy)} energy + ${gb(D.standing)} standing<span class="charge"> charge</span></p>`);
-put('strap',`<p><strong class="peak">Peak</strong> accounted for <b>${pct(P.kwh/D.grid)}</b> of grid imports and <b>${pct(P.cost/D.energy)}</b> of energy cost.</p><p class="unit">Grid ${f(D.grid,3)} kWh &nbsp; · &nbsp; Home ${D.partial?"≈ ":""}${f(D.home)} kWh &nbsp; · &nbsp; Export ${f(D.export,1)} kWh</p>`);
+const q=(v,suffix=' kWh')=>Number.isFinite(v)&&Math.abs(v)>=1?f(v,1)+suffix:'';
+const join=(...parts)=>parts.filter(Boolean).join(' · ');
+const heat=D.cop&&Number.isFinite(D.cop.heat)&&D.cop.heat>=D.pump&&Math.abs(D.cop.electric-D.pump)<.001?D.cop:null;
+document.title=`Electricity flow · ${D.dateLabel}`;put('date',D.dateLabel+' · '+D.zone+' · v2.1');put('bill',`<b>${gb(D.total)}</b><p>${gb(D.energy)} energy + ${gb(D.standing)} standing<span class="charge"> charge</span></p>`);
+put('strap',`<p><strong class="peak">Peak</strong> accounted for <b>${pct(P.kwh/D.grid)}</b> of grid imports and <b>${pct(P.cost/D.energy)}</b> of energy cost.</p><p class="unit">${join(q(D.grid)&&`Grid ${q(D.grid)}`,q(D.home)&&`Home ${D.partial?'≈ ':''}${q(D.home)}`,q(D.export)&&`Export ${q(D.export)}`)}</p>`);
 function svg(w,h,title,content){return `<svg role="img" aria-label="${title}" viewBox="0 0 ${w} ${h}"><title>${title}</title>${content}</svg>`}
 function text(x,y,s,size=16,weight=400,col='#16353c',anchor='start'){return `<text x="${x}" y="${y}" style="fill:${col};font-size:${size}px;font-weight:${weight}" text-anchor="${anchor}">${s}</text>`}
 function rect(x,y,w,h,c){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(1.6,h/2)}" fill="${c}"/>`}
-function ribbon(x,y,x2,y2,v,col,title,scale,via=null){if(v<=0)return '';const h=v*scale;let a=via?[[x,y],...via,[x2,y2]]:[[x,y],[x2,y2]];function curve(a,dy){return a.slice(1).map(([x,y],i)=>{let [u,z]=a[i],m=(u+x)/2;return `C${m} ${z+dy} ${m} ${y+dy} ${x} ${y+dy}`}).join(' ')}const d=`M${x} ${y} ${curve(a,0)} L${x2} ${y2+h} ${curve(a.reverse(),h)}Z`;return `<path class="flow" d="${d}" fill="${col}" fill-opacity=".39"><title>${title}: ${f(v,3)} kWh</title></path>`}
+function ribbon(x,y,x2,y2,v,col,title,scale,via=null){if(v<=0)return '';const h=v*scale;let a=via?[[x,y],...via,[x2,y2]]:[[x,y],[x2,y2]];function curve(a,dy){return a.slice(1).map(([x,y],i)=>{let [u,z]=a[i],m=(u+x)/2;return `C${m} ${z+dy} ${m} ${y+dy} ${x} ${y+dy}`}).join(' ')}const d=`M${x} ${y} ${curve(a,0)} L${x2} ${y2+h} ${curve(a.reverse(),h)}Z`;return `<path class="flow" d="${d}" fill="${col}" fill-opacity=".39"><title>${join(title,q(v))}</title></path>`}
 const dim='#49626a',ink='#15353d',nc='#1c5c98',pc='#b43e1c',bc='#7432a2',gc='#076649',hc='#0d6878';
-function supply(m){
- const k=m?1.65:2.4,w=m?6:10,L=m?5:180,A=m?171:462,H=m?349:786;
- const sy=m?57:52,ny=m?143:105,by=m?296:281,py=m?367:332,ay=m?139:101,hy=m?97:90;
- const out=hy+D.solarDirect*k,nd=out+D.discharge*k,bd=nd+N.direct*k,pd=bd+B.direct*k+(m?16:28);
+const sankeyScale=2.4;
+function supply(){
+ const k=sankeyScale,w=10,L=180,A=462,H=786;
+ const sy=52,ny=105,by=281,py=332,ay=101,hy=90;
+ const out=hy+D.solarDirect*k,nd=out+D.discharge*k,bd=nd+N.direct*k,pd=bd+B.direct*k+28;
  const flow=(x,y,x2,y2,q,c,label,via)=>ribbon(x,y,x2,y2,q,c,label,k,via);
  let s=flow(L+w,sy,H,hy,D.solarDirect,C.solar,'Solar directly to home',[[A,sy]])+flow(L+w,sy+D.solarDirect*k,A,ay,D.solarBatt,C.solar,'Solar to battery')+
  flow(L+w,ny,A,ay+D.solarBatt*k,N.batt,C.night,'Off-peak to battery')+flow(A+w,ay,H,out,D.discharge,C.bat,'Battery out')+
- flow(L+w,ny+N.batt*k,H,nd,N.direct,C.night,'Off-peak directly to home',[[A,m?213:211]])+
- flow(L+w,by,H,bd,B.direct,C.bonus,'Bonus directly to home',[[A,m?293:273]])+
- flow(L+w,py+P.batt*k,H,pd,P.direct,C.peak,'Peak directly to home',[[A,m?366:321]])+
+ flow(L+w,ny+N.batt*k,H,nd,N.direct,C.night,'Off-peak directly to home',[[A,211]])+
+ flow(L+w,by,H,bd,B.direct,C.bonus,'Bonus directly to home',[[A,273]])+
+ flow(L+w,py+P.batt*k,H,pd,P.direct,C.peak,'Peak directly to home',[[A,321]])+
  flow(L+w,py,A,ay+(D.solarBatt+N.batt)*k,P.batt,C.peak,'Peak to battery')+flow(L+w,by,A,ay+(D.solarBatt+N.batt+P.batt)*k,B.batt,C.bonus,'Bonus to battery');
  for(const [y,v,c] of [[sy,D.solar,C.solar],[ny,N.kwh,C.night],[by,B.kwh,C.bonus],[py,P.kwh,C.peak]])s+=rect(L,y,w,k*v,c);
  s+=rect(A,ay,w,Math.max(D.charge,D.discharge)*k,C.bat)+rect(H,hy,w,bd+B.direct*k-hy,C.night)+rect(H,pd,w,P.direct*k,C.peak);
- if(!m){
- const left=(y,t,q,c)=>text(2,y,t,18,650,c)+text(2,y+24,f(q.kwh,3)+' kWh',18,550)+text(2,y+45,bandLabel(q),14,450,dim);
- s+=text(2,41,'Solar',18,650,'#946007')+text(2,65,f(D.solar)+' kWh',18,550)+text(205,40,`${f(D.solarDirect)} direct   ·   ${f(D.solarBatt)} to battery`,15,550,'#8a5b0c');
+ const left=(y,t,band,c)=>text(2,y,t,18,650,c)+(q(band.kwh)?text(2,y+24,q(band.kwh),18,550):'')+text(2,y+(q(band.kwh)?45:24),bandLabel(band),14,450,dim);
+ s+=text(2,41,'Solar',18,650,'#946007')+text(2,65,q(D.solar),18,550)+text(205,40,join(q(D.solarDirect,' direct'),q(D.solarBatt,' to battery')),15,550,'#8a5b0c');
  s+=left(146,'Off-peak',N,nc)+(B.kwh?left(258,'Bonus slots',B,bc):'')+left(371,'Peak',P,pc);
- s+=text(227,154,`${f(N.batt)} to battery`,17,550,ink)+text(228,219,`${f(N.direct)} direct`,16,550,ink);
- s+=text(490,128,'House battery',19,650,gc)+text(490,153,`${f(D.charge,1)} in  /  ${f(D.discharge,1)} out`,17,550);
- s+=(B.kwh?text(369,307,`${f(B.direct,3)} direct`,15,550,bc):'')+text(228,377,`${f(P.direct)} direct`,17,550)+text(228,400,`${f(P.batt)} to battery`,15,450,dim);
- s+=text(796,33,'Home off-peak',18,650,nc,'end')+text(796,56,`${f(D.home-P.direct)} kWh`,18,550,ink,'end');
- s+=text(796,pd+P.direct*k+34,'Home peak',18,650,pc,'end')+text(796,pd+P.direct*k+57,`${f(P.direct)} kWh`,18,550,ink,'end');
- }else{
- s+=text(5,21,`Solar  ${f(D.solar)}`,15,650,'#865500')+text(5,42,`${f(D.solarDirect)} direct · ${f(D.solarBatt)} to battery`,12,450,dim);
- s+=text(355,21,'Home off-peak',15,650,nc,'end')+text(355,42,`${f(D.home-P.direct)} kWh`,14,550,ink,'end');
- s+=text(355,405,'Home peak',15,650,pc,'end')+text(355,425,`${f(P.direct)} kWh`,14,550,ink,'end');
- s+=text(5,110,`Off-peak  ${f(N.kwh,3)}`,15,650,nc)+text(5,128,bandLabel(N),12,450,dim);
- s+=text(23,174,`${f(N.batt)} to battery`,14,550)+text(23,221,`${f(N.direct)} direct`,14,550);
- s+=text(186,148,'Battery',15,650,gc)+text(186,168,`${f(D.charge,1)} in / ${f(D.discharge,1)} out`,13,550);
- s+=(B.kwh?text(5,264,`Bonus  ${f(B.kwh,3)} · ${f(B.direct,3)} direct`,15,650,bc)+text(5,282,bandLabel(B),12,450,dim):'')+text(5,332,`Peak  ${f(P.kwh,3)}`,15,650,pc)+text(5,351,bandLabel(P),12,450,dim)+text(24,404,`${f(P.direct)} direct`,14,550)+text(24,423,`${f(P.batt)} to battery`,13,450,dim);
- }
+ s+=text(227,154,q(N.batt,' to battery'),17,550,ink)+text(228,219,q(N.direct,' direct'),16,550,ink);
+ s+=text(490,128,'House battery',19,650,gc)+text(490,153,join(q(D.charge,' in'),q(D.discharge,' out')),17,550);
+ s+=text(369,307,q(B.direct,' direct'),15,550,bc)+text(228,377,q(P.direct,' direct'),17,550)+text(228,400,q(P.batt,' to battery'),15,450,dim);
+ s+=text(796,33,'Home off-peak',18,650,nc,'end')+text(796,56,q(D.home-P.direct),18,550,ink,'end');
+ s+=text(796,pd+P.direct*k+34,'Home peak',18,650,pc,'end')+text(796,pd+P.direct*k+57,q(P.direct),18,550,ink,'end');
  return s;
 }
-function uses(m){
- const x=m?5:796, y=m?36:90, right=m?163:1001,k=m?1.65:2.4,w=m?6:10;
- const U=D.peakUse,cheap=D.home-P.direct,py=y+(cheap+Math.max(0,D.gap||0))*k+(m?16:28);let pos=y,pos2=py,s=m?rect(0,y,5,cheap*k,C.night)+rect(0,py,5,P.direct*k,C.peak):'';
- const info=[['Space heating',D.heating,C.heat,m?42:47],['Hot water',D.water,C.water,m?149:192],['Circulation',D.circ,C.circ,m?195:249],['Ioniq 5 · Zappi',D.ev,C.ev,m?236:300],['Other household',D.other,C.other,m?268:334]].map((r,i)=>[...r,U[['heating','water','circ','ev','other'][i]]]);
- for(const [title,val,col,dest,pk] of info){
-   const mid=dest+val*k/2,tx=right+w+(m?9:16);const lo=val-pk;s+=ribbon(x,pos,right,dest,lo,C.night,title+' from off-peak',k)+ribbon(x,pos2,right,dest+lo*k,pk,C.peak,title+' from peak',k)+rect(right,dest,w,val*k,col);pos+=lo*k;pos2+=pk*k;
-   s+=text(tx,mid-(m?1:2),title,m?14:17,600)+text(tx,mid+(m?16:20),`${f(val,m?2:3)} kWh · <tspan style="fill:${pc};font-weight:600">${pct(val?pk/val:0)} peak</tspan>`,m?13:16,450,dim);
-   if(title==='Other household')s+=text(tx,mid+(m?32:41),'Estimated remainder',m?12:14,450,dim);
+const heatX=1252,heatY=47;
+function uses(showHeat){
+ const x=796,y=90,right=1001,k=sankeyScale,w=10;
+ const U=D.peakUse,cheap=D.home-P.direct,py=y+(cheap+Math.max(0,D.gap||0))*k+28;
+ let pos=y,pos2=py,s='',labels='',heatPos=heatY;
+ const info=[['Space heating',D.heating,C.heat,47],['Hot water',D.water,C.water,192],['Circulation',D.circ,C.circ,249],['Ioniq 5 · Zappi',D.ev,C.ev,300],['Other household',D.other,C.other,334]].map((r,i)=>[...r,U[['heating','water','circ','ev','other'][i]],i<3]);
+ for(const [title,val,col,dest,pk,pumpUse] of info){
+   const mid=dest+val*k/2,tx=right+w+16;const lo=val-pk;s+=ribbon(x,pos,right,dest,lo,C.night,title+' from off-peak',k)+ribbon(x,pos2,right,dest+lo*k,pk,C.peak,title+' from peak',k)+rect(right,dest,w,val*k,col);pos+=lo*k;pos2+=pk*k;
+   if(showHeat&&pumpUse){s+=ribbon(right+w,dest,heatX,heatPos,val,col,title+' electricity into heat output',k);heatPos+=val*k;}
+   labels+=text(tx,mid-2,title,17,600)+text(tx,mid+20,join(q(val),`<tspan style="fill:${pc};font-weight:600">${pct(val?pk/val:0)} peak</tspan>`),16,450,dim);
+   if(title==='Other household')labels+=text(tx,mid+41,'Estimated remainder',14,450,dim);
  }
- if(m)s+=text(4,312,'Home off-peak',13,650,nc)+text(4,330,'Home peak',13,650,pc);
- s+=text(m?4:1001,m?19:27,`Heat pump  ${f(D.pump,3)} kWh`,m?16:18,650,hc);
- return s;
+ labels+=text(1001,27,join('Heat pump',q(D.pump)),18,650,hc);
+ return s+`<g class="sink-labels">${labels}</g>`;
+}
+function heatOutput(){
+ if(!heat)return '';
+ const k=sankeyScale,tx=heatX+26,est=heat.kind==='estimated',gain=heat.heat-D.pump,split=heatY+D.pump*k;
+ return `<g id="heat-output" aria-label="Heat pump output">${rect(heatX,heatY,12,D.pump*k,C.heat)}${rect(heatX,split,12,gain*k,'#9bc9c4')}
+ ${text(tx,55,'Heat delivered',19,650,hc)}${text(tx,86,(est?'≈ ':'')+q(heat.heat),25,650,ink)}
+ ${text(tx,111,`${est?'Estimated':'Heat pump reading'} · COP ${f(heat.cop,1)}`,14,500,dim)}
+ ${text(tx,153,`${q(D.pump)} electricity`,15,550,hc)}${text(tx,split+31,`${q(gain)} net heat gained`,15,550,hc)}
+ ${text(tx,split+52,'Output minus electricity',14,450,dim)}</g>`;
 }
 if(D.partial){
  put('note','<b>Complete billing · partial equipment data.</b> SolaX resumed at 14:07. Before then, battery input is taken from the inverter’s daily counter and assigned to off-peak, because almost nothing was imported in the daytime before 14:00. Home and other household use are estimates. No outlet or defrost readings: Loop 1 is the heating circuit, not heat pump flow.');
 }
-put('wide',svg(1240,465,'Sources, battery, home and end uses in kWh',supply(false)+uses(false)));
+const sankey=$('wide'),heatToggle=$('showHeat');let electricScroll=0;
+function renderSankey(showHeat){
+ showHeat=!!heat&&showHeat;
+ heatToggle.setAttribute('aria-pressed',String(showHeat));
+ sankey.classList.toggle('with-heat',showHeat);
+ put('wide',svg(showHeat?1500:1240,showHeat?Math.max(465,Math.ceil(heatY+heat.heat*sankeyScale+12)):465,
+  'Sources, battery, home and end uses'+(showHeat?' plus heat delivered':''),supply()+uses(showHeat)+(showHeat?heatOutput():'')));
+}
+renderSankey(false);
+$('heatTools').hidden=!heat;
+heatToggle.addEventListener('click',()=>{
+ const show=heatToggle.getAttribute('aria-pressed')==='false';
+ if(show)electricScroll=sankey.scrollLeft;
+ renderSankey(show);
+ sankey.scrollLeft=show?sankey.scrollWidth:electricScroll;
+});
 $('portraitSankey').addEventListener('click',()=>{
  $('map').classList.add('portrait-ok');$('wide').focus({preventScroll:true});
 });
 if(D.partial){put('recon',`<span>Widths show kWh. Home off-peak includes battery and solar energy. End uses are split by when each one ran.</span><span>Home is a balance estimate, including losses</span>`);put('socNote','Battery charge available from 14:07. Half-hour equipment data starts at 14:30.')}else{
-put('recon',`<span>Widths show kWh. Home off-peak includes battery, solar and bonus energy. End uses are split by when each one ran.</span><span>Meter difference: ${D.gap>0?'+':''}${f(D.gap,3)} kWh · not assigned to a load</span>`);
+put('recon',`<span>Widths show kWh. Home off-peak includes battery, solar and bonus energy. End uses are split by when each one ran.</span><span>${q(D.gap)?`Meter difference: ${D.gap>0?'+':''}${q(D.gap)} · `:'Meter difference '}not assigned to a load</span>`);
 put('socNote',`Battery: ${D.socStart}% at midnight${D.fullAt?' · full at '+D.fullAt:''}${D.floorAt?' · 10% at '+D.floorAt:''} · ${D.socEnd}% at close`);
 }
 put('hours',S.map((r,i)=>`<button class="${r.band}" data-i="${i}" aria-label="${r.time}, ${labels[r.band]}, ${f(r.kwh,3)} kWh, ${gb(r.cost)}" aria-pressed="false" style="--colour:${C[r.band]}"></button>`).join(''));
