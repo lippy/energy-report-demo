@@ -32,6 +32,20 @@ svg .solid{font-weight:650}
 #map{margin:9px 0 2px}
 #map .flow:hover{fill-opacity:.8}
 #wide{overflow-x:auto;overscroll-behavior-x:contain}#wide svg{min-width:840px}
+#rotateSankey{display:none}
+@media screen and (orientation:portrait) and (max-width:600px) and (pointer:coarse){
+ #map:not(.portrait-ok) #wide{display:none}
+ #map:not(.portrait-ok) #rotateSankey{display:grid;justify-items:center;text-align:center;gap:6px;padding:20px 12px 14px;border-block:1px solid #cbdad7}
+ #rotateSankey svg{width:54px;height:54px;color:#087357}
+ #rotateSankey .phone{transform-origin:24px 24px}
+ #rotateSankey p{margin:0;color:var(--dim);font-size:14px}
+ #rotateSankey button{min-height:44px;border:0;background:none;color:#24534c;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
+ @media(prefers-reduced-motion:no-preference){
+  #rotateSankey .phone{animation:rotate-phone 1.55s ease-in-out 3 both}
+  @keyframes rotate-phone{0%,18%{transform:rotate(0deg)}55%,100%{transform:rotate(-90deg)}}
+ }
+ @media(prefers-reduced-motion:reduce){#rotateSankey .phone{transform:rotate(-90deg)}}
+}
 #recon{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--dim);padding:6px 0 15px;border-bottom:1px solid var(--soft)}
 .lower{display:grid;grid-template-columns:1.6fr 1fr;gap:36px;padding:18px 0}
 .sectionTitle{display:flex;justify-content:space-between;align-items:baseline;gap:7px;flex-wrap:wrap}
@@ -132,7 +146,13 @@ main{max-width:none}
 @media(max-width:360px){#selection{min-height:132px}}
 @media(max-width:360px){#totals b{font-size:8.5px;line-height:9px}}</style></head><body>
 <main><article id="snapshot"><header><div><span id="date"></span><h1>Electricity flow</h1></div><div class="bill" id="bill"></div></header><div id="strap"></div>
-<div id="note"></div><section id="map" aria-label="Energy Sankey diagram"><div id="wide" tabindex="0" aria-label="Energy Sankey, scrolls sideways on small screens"></div></section><div id="recon"></div>
+<div id="note"></div><section id="map" aria-label="Energy Sankey diagram">
+<div id="rotateSankey">
+<svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g class="phone"><rect x="16" y="10" width="16" height="28" rx="3"/><path d="M22 34h4"/></g><path d="M34 6a14 14 0 0 1 9 10m-5-1 5 2 2-5"/></svg>
+<strong>Rotate your phone to see the Sankey</strong>
+<p>The energy flows are easier to read in landscape.</p>
+<button type="button" id="portraitSankey" aria-controls="wide">View in portrait anyway</button>
+</div><div id="wide" tabindex="0" aria-label="Energy Sankey, scrolls sideways on small screens"></div></section><div id="recon"></div>
 <div class="lower"><section><div class="sectionTitle"><h2 id="barTitle"></h2><div id="unit" role="group" aria-label="Show bars as"><button data-unit="kwh">kWh</button><button data-unit="cost">£</button></div></div><div id="layers"></div><div class="subline" id="socNote"></div><div id="ambient" class="subline"></div><div class="chart"><div id="totals" aria-hidden="true"></div><div id="hours" aria-label="Inspect a half-hour"></div><svg id="soc" preserveAspectRatio="none" aria-hidden="true"></svg></div><div class="axis" id="ticks"></div><div id="selection" aria-live="polite">Select a bar or a bonus slot to inspect that half-hour.</div><p class="subline" id="barsNote"></p></section>
 <section id="bonusPanel"><div class="sectionTitle"><h2>Octopus bonus slots</h2><span class="tag" id="saved"></span></div><p class="subline" id="boNote"></p><div class="rows" id="rows"></div><p class="subline" id="boTotal"></p></section></div><p id="keynote"></p></article>
 <section id="extra"><section id="copPanel" hidden><h2>Heat pump COP - who cares?</h2><div id="copTag"></div><p class="subline" id="copNote"></p></section><details><summary>How the figures reconcile</summary><div id="audit"></div></details><details><summary>Energy and cost by half-hour</summary><div id="access"></div></details></section></main>
@@ -143,7 +163,7 @@ const f=(x,n=2)=>Number.isFinite(x)?Number(x).toFixed(n):'—',gb=x=>'£'+f(x),p
 const C={night:'#357ec4',peak:'#e36138',bonus:'#9151ba',solar:'#e7a81c',bat:'#149772',home:'#1f434c',heat:'#198590',water:'#36a3ad',circ:'#25747c',ev:'#465994',other:'#819299',zero:'#b2bab6'};
 const N=D.night,B=D.bonus,P=D.peak, S=D.slots, bonus=S.filter(r=>r.band==='bonus'),labels={night:'Off-peak',bonus:'Bonus',peak:'Peak',zero:'No import'};
 const bandLabel=(t)=>`${gb(t.cost)}  ·  ${t.rate?f(t.rate*100)+'p':'—'}/kWh`;
-document.title=`Electricity flow · ${D.dateLabel}`;put('date',D.dateLabel+' · '+D.zone+' · v1.6');put('bill',`<b>${gb(D.total)}</b><p>${gb(D.energy)} energy + ${gb(D.standing)} standing<span class="charge"> charge</span></p>`);
+document.title=`Electricity flow · ${D.dateLabel}`;put('date',D.dateLabel+' · '+D.zone+' · v1.7');put('bill',`<b>${gb(D.total)}</b><p>${gb(D.energy)} energy + ${gb(D.standing)} standing<span class="charge"> charge</span></p>`);
 put('strap',`<p><strong class="peak">Peak</strong> accounted for <b>${pct(P.kwh/D.grid)}</b> of grid imports and <b>${pct(P.cost/D.energy)}</b> of energy cost.</p><p class="unit">Grid ${f(D.grid,3)} kWh &nbsp; · &nbsp; Home ${D.partial?"≈ ":""}${f(D.home)} kWh &nbsp; · &nbsp; Export ${f(D.export,1)} kWh</p>`);
 function svg(w,h,title,content){return `<svg role="img" aria-label="${title}" viewBox="0 0 ${w} ${h}"><title>${title}</title>${content}</svg>`}
 function text(x,y,s,size=16,weight=400,col='#16353c',anchor='start'){return `<text x="${x}" y="${y}" style="fill:${col};font-size:${size}px;font-weight:${weight}" text-anchor="${anchor}">${s}</text>`}
@@ -200,6 +220,9 @@ if(D.partial){
  put('note','<b>Complete billing · partial equipment data.</b> SolaX resumed at 14:07. Before then, battery input is taken from the inverter’s daily counter and assigned to off-peak, because almost nothing was imported in the daytime before 14:00. Home and other household use are estimates. No outlet or defrost readings: Loop 1 is the heating circuit, not heat pump flow.');
 }
 put('wide',svg(1240,465,'Sources, battery, home and end uses in kWh',supply(false)+uses(false)));
+$('portraitSankey').addEventListener('click',()=>{
+ $('map').classList.add('portrait-ok');$('wide').focus({preventScroll:true});
+});
 if(D.partial){put('recon',`<span>Widths show kWh. Home off-peak includes battery and solar energy. End uses are split by when each one ran.</span><span>Home is a balance estimate, including losses</span>`);put('socNote','Battery charge available from 14:07. Half-hour equipment data starts at 14:30.')}else{
 put('recon',`<span>Widths show kWh. Home off-peak includes battery, solar and bonus energy. End uses are split by when each one ran.</span><span>Meter difference: ${D.gap>0?'+':''}${f(D.gap,3)} kWh · not assigned to a load</span>`);
 put('socNote',`Battery: ${D.socStart}% at midnight${D.fullAt?' · full at '+D.fullAt:''}${D.floorAt?' · 10% at '+D.floorAt:''} · ${D.socEnd}% at close`);
